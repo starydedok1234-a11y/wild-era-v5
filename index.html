@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#111611" />
+  <title>Wild Era</title>
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <main id="game-shell">
+    <canvas id="world" aria-label="Игровая сцена"></canvas>
+    <section id="menu" class="screen active">
+      <div class="menu-card">
+        <header class="brand"><span class="mark">WE</span><div><strong>WILD ERA</strong><small>LOCAL COMBAT SIMULATOR</small></div><div class="wallet" title="Кредиты"><small>КРИСТАЛЛЫ</small><b id="credits">0</b></div></header>
+        <nav class="topnav" aria-label="Меню">
+          <button class="nav-item active" data-tab="play"><span class="nav-key">PLAY</span><small>Играть</small></button>
+          <button class="nav-item" data-tab="arsenal"><span class="nav-key">ARSENAL</span><small>Арсенал</small></button>
+          <button class="nav-item" data-tab="skins"><span class="nav-key">SKINS</span><small>Скины и инвентарь</small></button>
+          <button class="nav-item" data-tab="cases"><span class="nav-key">CASES</span><small>Кейсы</small></button>
+          <button class="nav-item" data-tab="games"><span class="nav-key">GAMES</span><small>Мини-игры</small></button>
+          <button class="nav-item" data-tab="upgrade"><span class="nav-key">UPGRADER</span><small>Апгрейдер</small></button>
+          <button class="nav-item" data-tab="profile"><span class="nav-key">PROFILE</span><small>Профиль и достижения</small></button>
+          <button class="nav-item" data-tab="settings"><span class="nav-key">SETTINGS</span><small>Настройки</small></button>
+        </nav>
+        <div class="tab-content" id="tab-play">
+          <div class="section-label">ПАРАМЕТРЫ МАТЧА</div>
+          <label>Режим<select id="mode"><option value="competitive">Competitive · бомба</option><option value="casual">Casual · бомба</option><option value="dm">Deathmatch</option><option value="tdm">Team Deathmatch</option><option value="arms">Arms Race</option><option value="training">Practice</option></select></label>
+          <label>Карта<select id="map"><option value="city">Заброшенный город</option><option value="industry">Промышленный комплекс</option><option value="desert">Пустынный объект</option><option value="night">Ночной комплекс</option><option value="arctic">Арктический склад</option><option value="downtown">Даунтаун · высотки</option><option value="skyline">Скайлайн · небоскрёбы</option><option value="docks">Доки · порт</option><option value="interior">Внутренний блок</option><option value="range">Тренировочная площадка</option></select></label>
+          <div class="split"><label>Сторона<select id="side"><option value="blue">Синие · защита / дефьюз</option><option value="red">Красные · атака / установка</option></select></label><label>Сложность<select id="difficulty"><option value="easy">Лёгкая</option><option value="normal" selected>Средняя</option><option value="hard">Сложная</option></select></label></div>
+          <div class="split"><label>Состав команды<select id="teamsize"><option>1</option><option selected>3</option><option>5</option></select></label><label id="target-wrap">Цель<select id="target"><option value="10">10 устранений</option><option value="20" selected>20 устранений</option><option value="30">30 устранений</option></select></label></div>
+          <button class="primary" id="start">НАЧАТЬ МАТЧ <span>→</span></button>
+          <div class="balance">БАЛАНС <b>∞</b></div>
+        </div>
+        <div class="tab-content hidden" id="tab-games">
+          <div class="section-label">МИНИ-ИГРЫ · ЗАРАБОТОК КРИСТАЛЛОВ</div>
+          <div class="mg-tabs">
+            <button class="mg-tab active" data-mg="reaction">РЕАКЦИЯ</button>
+            <button class="mg-tab" data-mg="aim">ТИР · ПРИЦЕЛ</button>
+            <button class="mg-tab" data-mg="memory">ПАМЯТЬ КОДА</button>
+          </div>
+          <div class="mg-head">
+            <div class="mg-stat"><small>БАЛАНС</small><b id="mg-balance">∞</b></div>
+            <div class="mg-stat"><small>СТАВКА</small><b id="mg-bet">10 CR</b></div>
+            <div class="mg-stat"><small>ПОСЛЕДНИЙ ВЫИГРЫШ</small><b id="mg-last">—</b></div>
+            <div class="mg-stat"><small>РЕКОРД</small><b id="mg-best">—</b></div>
+          </div>
+          <div class="mg-stage" id="mg-stage">
+            <canvas id="mg-canvas" width="640" height="300"></canvas>
+            <div class="mg-overlay" id="mg-overlay">
+              <b id="mg-title">РЕАКЦИЯ</b>
+              <p id="mg-text">Нажми «СТАРТ» — жди зелёный сигнал и кликни как можно быстрее.</p>
+              <button class="primary" id="mg-start">СТАРТ</button>
+            </div>
+          </div>
+          <div class="mg-foot">
+            <label class="mg-betrow">Ставка<input type="range" id="mg-bet-range" min="5" max="200" step="5" value="10"><em id="mg-bet-out">10 CR</em></label>
+            <p class="subtle" id="mg-help">Чем точнее и быстрее — тем больше кристаллов. Ставка списывается только при старте.</p>
+          </div>
+        </div>
+        <div class="tab-content hidden" id="tab-arsenal"><div class="section-label">ARSENAL LOADOUT</div><div class="team-switch"><button class="team-pick active" data-team="blue">BLUE TEAM</button><button class="team-pick" data-team="red">RED TEAM</button></div><div class="arsenal-layout"><div><div id="weapon-categories" class="weapon-categories"></div><div id="weapon-list" class="weapon-list"></div></div><div><div class="section-label">SLOTS · DROP TO EQUIP</div><div id="arsenal-slots" class="arsenal-slots"></div></div></div><p class="subtle">Drag weapons into slots. Loadouts save automatically.</p><button class="secondary" id="save-loadout">СОХРАНИТЬ АРСЕНАЛ</button></div>
+        <div class="tab-content hidden" id="tab-skins"><div class="skin-switch"><button class="skin-tab active" data-skins-tab="skins">SKINS</button><button class="skin-tab" data-skins-tab="knives">НОЖИ</button><button class="skin-tab" data-skins-tab="inventory">MY INVENTORY</button></div><div id="knives-pane" class="hidden"><div class="shop-head"><div><div class="section-label">МОДЕЛИ НОЖЕЙ</div><p class="subtle shop-note">Выбери модель ножа — она появится в матче и в осмотре. Все скины работают на любой модели.</p></div></div><div class="knife-picker" id="knife-picker"></div></div><div id="skins-pane"><div class="shop-head"><div><div class="section-label">ВИТРИНА СКИНОВ</div><p class="subtle shop-note">Все скины можно осмотреть и примерить. Получить — из кейса или кнопкой «Купить».</p></div><div class="shop-balance"><small>БАЛАНС</small><b id="shop-balance">∞</b></div></div><div class="shop-tools"><input id="skin-search" class="shop-search" type="search" placeholder="Поиск по названию оружия или скина" aria-label="Поиск скинов"><div id="skin-weapon-filter" class="shop-filters"></div><div id="skin-owned-filter" class="shop-filters shop-filters--status"><button class="category-chip active" data-owned-filter="all">ВСЕ</button><button class="category-chip" data-owned-filter="owned">В ИНВЕНТАРЕ</button><button class="category-chip" data-owned-filter="locked">ТОЛЬКО ИЗ КЕЙСОВ</button></div></div><div id="skin-list" class="skin-list"></div><div id="skin-empty" class="shop-empty hidden">Ничего не найдено — измените фильтр или запрос.</div></div><div id="inventory-pane" class="hidden"><div class="section-label">OWNED WEAPONS & SKINS</div><div id="inventory-list" class="inventory-list"></div></div><div class="skin-preview hidden"><span id="skin-swatch"></span><b id="skin-name"></b></div></div>
+        <div class="tab-content hidden" id="tab-cases">
+          <div class="section-label">КЕЙСЫ · CRYSTALS</div>
+          <div id="case-grid" class="case-grid"></div>
+          <div class="music-unlocks"><b>МУЗЫКАЛЬНЫЕ НАБОРЫ</b><p class="subtle">Classic доступен сразу. Остальные музыкальные наборы можно только выбить из кейсов.</p><div id="music-pack-list"></div></div>
+          <div id="case-open" class="case-open hidden">
+            <div class="case-modal">
+              <header class="case-modal-head"><h3 id="case-modal-title">CASE</h3><small id="case-modal-sub">Открытие набора</small></header>
+              <div class="case-stage" id="case-stage">
+                <div class="case-strip" id="case-strip"></div>
+                <div class="case-pointer"></div>
+                <div class="case-spinner hidden" id="case-spinner"><div class="case-spin-glow"></div><img id="case-spin-img" alt=""></div>
+                <div class="case-stage-label" id="case-stage-label">КРУТИМ…</div>
+              </div>
+              <div class="case-actions">
+                <button class="primary" id="case-keep">ОСТАВИТЬ В ИНВЕНТАРЕ <span>»</span></button>
+                <button class="secondary" id="case-sell">ПРОДАТЬ</button>
+                <button class="secondary" id="case-upgrade">В АПГРЕЙДЕР</button>
+              </div>
+              <button class="case-skip" id="case-fast">ПРОПУСТИТЬ</button>
+              <div id="case-result" class="case-result hidden"></div>
+            </div>
+          </div>
+          <p class="subtle">Кейсы открываются за кристаллы. Внутри могут быть скины с разной редкостью и износом, а также музыкальные наборы.</p>
+        </div>
+        <div class="tab-content hidden" id="tab-upgrade">
+          <div class="section-label">АПГРЕЙДЕР · SKIN UPGRADE</div>
+          <div class="upgrade-top"><div class="upgrade-slot"><small>ВАШ ПРЕДМЕТ</small><div id="upgrade-owned" class="upgrade-owned"></div></div><div class="upgrade-chance"><b id="upgrade-pct">0%</b><span>ШАНС</span></div><div class="upgrade-slot"><small>ПРИЗ</small><div id="upgrade-prize" class="upgrade-owned"></div></div></div>
+          <label class="upgrade-picker-label">ПРЕДМЕТ ИЗ ИНВЕНТАРЯ<select id="upgrade-picker"><option value="">Выбери скин</option></select></label>
+          <label class="upgrade-picker-label">СКИН, КОТОРЫЙ ХОЧЕШЬ ПОЛУЧИТЬ<select id="upgrade-target"><option value="">Выбери целевой скин</option></select></label>
+          <div class="upgrade-wheel-wrap" id="upgrade-visual">
+            <div class="upgrade-dial">
+              <div class="upgrade-dial-arrow" id="upgrade-arrow"><i></i></div>
+              <div class="upgrade-dial-center"><b id="upgrade-chance">0%</b><small>ШАНС</small></div>
+            </div>
+            <div class="wheel-caption">Стрелка крутится, центр закреплён. Чем ближе редкость — тем выше шанс.</div>
+          </div>
+          <div id="upgrade-mult" class="upgrade-mult"></div>
+          <label class="wear-picker-label">ЖЕЛАЕМАЯ СТЕПЕНЬ ИЗНОСА<select id="upgrade-wear"><option value="random">Случайная</option><option value="fn">Прямо с завода</option><option value="mw">Немного поношенное</option><option value="ft">После полевых испытаний</option><option value="ww">Поношенное</option><option value="bs">Закалённое в боях</option></select></label>
+          <label class="upgrade-cost-label">Улучшение <b style="color:#c6f06b">бесплатно</b></label>
+          <button class="primary" id="upgrade-go">УЛУЧШИТЬ <span>»</span></button>
+          <div id="upgrade-log" class="upgrade-log">Выберите скин из инвентаря.</div>
+        </div>
+        <div class="tab-content hidden" id="tab-profile">
+          <div class="section-label">ПРОФИЛЬ · СТАТИСТИКА</div>
+          <div class="pf-head">
+            <div class="pf-badge"><b id="pf-level">1</b><small>УРОВЕНЬ</small></div>
+            <div class="pf-id"><b id="pf-name">ОПЕРАТОР</b><small id="pf-rank">РЕКРУТ</small>
+              <div class="pf-xp"><i id="pf-xp-bar"></i></div>
+              <em id="pf-xp-text">0 / 10 XP</em></div>
+            <div class="pf-crystals"><small>КРИСТАЛЛЫ</small><b id="pf-credits">∞</b></div>
+          </div>
+          <div class="pf-stats" id="pf-stats"></div>
+          <div class="section-label" style="margin-top:16px">ДОСТИЖЕНИЯ <span id="pf-ach-count" class="pf-ach-count">0 / 0</span></div>
+          <div class="pf-ach" id="pf-ach"></div>
+          <div class="section-label" style="margin-top:16px">КОНТРАКТЫ ДНЯ</div>
+          <div class="contracts" id="contract-list"></div>
+          <div class="section-label" style="margin-top:16px">ПЫЛЬ · КУПИТЬ СКИН <span class="pf-ach-count" id="dust-count">0</span></div>
+          <div class="dust-grid" id="dust-shop"></div>
+          <div class="vm-actions" style="margin-top:12px"><button class="secondary" id="pf-reset">СБРОСИТЬ СТАТИСТИКУ</button><button class="secondary" id="pf-refresh">ОБНОВИТЬ</button></div>
+        </div>
+        <div class="tab-content hidden" id="tab-settings"><div class="section-label">УПРАВЛЕНИЕ И ЗВУК</div>
+          <label>Чувствительность мыши <span class="inline-value" id="sens-value">1.0</span><input id="sensitivity" type="range" min="0.3" max="2.5" step="0.1" value="1"></label>
+          <label class="check-row"><span>Инверсия вертикальной оси</span><input id="invert" type="checkbox"></label>
+          <label>Эффекты <span class="inline-value" id="fx-value">80%</span><input id="volume-fx" type="range" min="0" max="1" step="0.05" value="0.8"></label>
+          <label>Интерфейс <span class="inline-value" id="ui-value">70%</span><input id="volume-ui" type="range" min="0" max="1" step="0.05" value="0.7"></label>
+          <label>Музыка <span class="inline-value" id="music-value">15%</span><input id="volume-music" type="range" min="0" max="1" step="0.05" value="0.15"></label><label>Трек меню<select id="music-track"><option value="0">Classic</option><option value="1">Club</option><option value="2">Rock</option><option value="3">Trap</option><option value="4">Dubstep</option></select></label>
+                    <div class="vm-label" >ПРИЦЕЛ · CROSSHAIR</div>
+          <div class="vm-presets" id="ch-presets"></div>
+          <div class="vm-grid">
+            <label>Длина <output id="ch-size-val">10</output><input id="ch-size" type="range" min="2" max="24" step="1" value="10"></label>
+            <label>Зазор <output id="ch-gap-val">4</output><input id="ch-gap" type="range" min="0" max="20" step="1" value="4"></label>
+            <label>Толщина <output id="ch-thick-val">2</output><input id="ch-thick" type="range" min="1" max="6" step="1" value="2"></label>
+            <label>Цвет <span class="ch-swatches" id="ch-colors"></span></label>
+            <label>Точка <input id="ch-dot" type="checkbox"></label>
+            <label>Динамика разброса <input id="ch-spread" type="checkbox" checked></label>
+          </div>
+          <div class="vm-preview-wrap ch-preview-wrap"><canvas id="ch-preview" width="360" height="150" aria-label="Предпросмотр прицела"></canvas></div>
+          <div class="section-label vm-label">ОТОБРАЖЕНИЕ ОРУЖИЯ · VIEWMODEL</div>
+          <div class="vm-presets" id="vm-presets"></div>
+          <div class="vm-grid">
+            <label>Смещение X <span class="inline-value" id="vm-x-val">0.00</span><input id="vm-x" type="range" min="-1" max="1" step="0.01" value="0"></label>
+            <label>Смещение Y <span class="inline-value" id="vm-y-val">0.00</span><input id="vm-y" type="range" min="-1" max="1" step="0.01" value="0"></label>
+            <label>Смещение Z <span class="inline-value" id="vm-z-val">0.00</span><input id="vm-z" type="range" min="-1" max="1" step="0.01" value="0"></label>
+            <label>Поворот X <span class="inline-value" id="vm-rx-val">0°</span><input id="vm-rx" type="range" min="-60" max="60" step="1" value="0"></label>
+            <label>Поворот Y <span class="inline-value" id="vm-ry-val">0°</span><input id="vm-ry" type="range" min="-60" max="60" step="1" value="0"></label>
+            <label>Поворот Z <span class="inline-value" id="vm-rz-val">0°</span><input id="vm-rz" type="range" min="-60" max="60" step="1" value="0"></label>
+          </div>
+          <label>Масштаб <span class="inline-value" id="vm-scale-val">1.00</span><input id="vm-scale" type="range" min="0.6" max="1.6" step="0.01" value="1"></label>
+          <div class="vm-actions"><button class="secondary" id="vm-reset">СБРОС</button><span class="vm-note" id="vm-note">Только внешний вид — на прицел, урон и коллизии не влияет.</span></div>
+          <div class="vm-preview-wrap"><canvas id="vm-preview" width="360" height="150" aria-label="Предпросмотр оружия"></canvas></div>
+<div class="vm-label" style="margin-top:22px">МОБИЛЬНОЕ УПРАВЛЕНИЕ · STRACE</div>
+          <div class="touch-cfg">
+            <p class="vm-note">Классическая раскладка STRACE включена по умолчанию. Меняйте размер, прозрачность и положение любого элемента — раскладка сохраняется и не влияет на игру.</p>
+            <div class="vm-grid">
+              <label>Размер кнопок <output id="tl-scale-out">100%</output><input id="tl-scale" type="range" min="70" max="150" step="5" value="100"></label>
+              <label>Прозрачность <output id="tl-alpha-out">100%</output><input id="tl-alpha" type="range" min="30" max="100" step="5" value="100"></label>
+              <label>Размер стика <output id="tl-stick-out">100%</output><input id="tl-stick" type="range" min="70" max="150" step="5" value="100"></label>
+              <label>Чувствительность стика <output id="tl-dead-out">0.18</output><input id="tl-dead" type="range" min="5" max="40" step="1" value="18"></label>
+            </div>
+            <div class="vm-presets" id="tl-presets">
+              <button class="vm-preset active" data-touch-preset="strace">STRACE</button>
+              <button class="vm-preset" data-touch-preset="classic">КЛАССИКА</button>
+              <button class="vm-preset" data-touch-preset="lefty">ЛЕВША</button>
+              <button class="vm-preset" data-touch-preset="minimal">МИНИМУМ</button>
+            </div>
+            <div class="vm-actions"><button class="secondary" id="tl-reset">СБРОС</button><button class="secondary" id="tl-move">РАССТАВИТЬ КНОПКИ</button><button class="secondary" id="tl-editor-open">РЕДАКТОР РАСКЛАДКИ</button></div>
+            <div class="tl-list" id="tl-list"></div>
+          </div>
+          <button class="secondary" id="save-settings">СОХРАНИТЬ НАСТРОЙКИ</button><div class="controls-note">WASD движение · Shift присед · C тихий шаг · Space прыжок<br>ЛКМ огонь · ПКМ прицел · R перезарядка · F осмотр · G граната · 1 нож · 2 пистолет · 3 винтовка · 4 снайперка · 5 граната · E действие · Esc пауза</div>
+        </div>
+      </div>
+
+    </section>
+    <section id="tl-editor" class="overlay hidden">
+      <div class="tl-editor-shell">
+        <header class="tl-editor-head">
+          <div><b>РАСКЛАДКА КНОПОК</b><small>Тяни кнопку — она встанет на новое место. Нажми «ГОТОВО», чтобы сохранить.</small></div>
+          <div class="tl-editor-actions"><button class="secondary" id="tl-editor-reset">СБРОС</button><button class="primary" id="tl-editor-done">ГОТОВО</button></div>
+        </header>
+        <div class="tl-editor-stage" id="tl-editor-stage"></div>
+      </div>
+    </section>
+    <section id="tutorial" class="overlay hidden"><div class="dialog tutorial-dialog"><div class="tutorial-npc"><span>WE</span><small>ИНСТРУКТОР</small></div><div class="section-label">WILD ERA · ОБУЧЕНИЕ</div><h2 id="tutorial-title">Добро пожаловать</h2><p id="tutorial-text" class="subtle"></p><div class="tutorial-progress"><i id="tutorial-progress-bar"></i></div><div class="tutorial-actions"><button class="secondary" id="tutorial-skip">ПРОПУСТИТЬ</button><button class="primary" id="tutorial-next">ДАЛЕЕ →</button></div></div></section>
+    <section id="device-choice" class="overlay hidden"><div class="dialog device-dialog"><div class="section-label">WILD ERA · CONTROL SETUP</div><h2>Как будешь играть?</h2><p class="subtle">Выбери управление. На телефоне игра работает горизонтально.</p><div class="device-options"><button class="primary" id="choose-pc">ПК · клавиатура и мышь</button><button class="secondary" id="choose-mobile">ТЕЛЕФОН · сенсорное управление</button></div></div></section>
+    <section id="matchmaking" class="overlay hidden"><div class="dialog"><div class="section-label">ПОИСК МАТЧА</div><h2 id="mm-map">Карта</h2><canvas id="mm-preview" width="340" height="210"></canvas><div class="mm-row"><span id="mm-mode">Режим</span><b id="mm-timer">5</b></div><p class="subtle">Подбираем соперников…</p><button class="secondary" id="mm-cancel">ОТМЕНА</button></div></section>
+    <section id="pause" class="overlay hidden"><div class="dialog"><div class="section-label">МАТЧ ПРИОСТАНОВЛЕН</div><h2>Пауза</h2><button class="primary" id="resume">ПРОДОЛЖИТЬ</button><button class="secondary" id="restart">ПЕРЕЗАПУСТИТЬ МАТЧ</button><button class="secondary" id="to-menu">ВЕРНУТЬСЯ В МЕНЮ</button></div></section>
+    <section id="result" class="overlay hidden"><div class="dialog"><div class="section-label">МАТЧ ЗАВЕРШЁН</div><h2 id="result-title">Победа</h2><p id="result-score"></p><div class="stats"><span>УСТРАНЕНИЯ <b id="stat-kills">0</b></span><span>ПОГИБЛИ <b id="stat-deaths">0</b></span></div><button class="primary" id="play-again">ПЕРЕИГРАТЬ</button><button class="secondary" id="result-menu">В ГЛАВНОЕ МЕНЮ</button></div></section>
+    <section id="hud" class="hidden">
+      <div class="hud-top"><div class="team-score"><b id="blue-score">0</b><span>СИНИЕ</span><i></i><span>КРАСНЫЕ</span><b id="red-score">0</b></div><div id="timer">10:00</div><button id="hud-pause" aria-label="Пауза">Ⅱ</button></div>
+      <div id="objective"></div><div id="toast"></div><div id="round-blackout" aria-hidden="true"></div><div id="plant-code" class="hidden"></div><div id="screen-flash"></div><div id="killfeed" aria-live="polite"></div><canvas id="minimap" width="192" height="192" aria-label="Мини-карта"></canvas><div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div><div id="strace"><div class="st-round"><div class="st-ring"><span>3</span></div><div class="st-mid"><i class="st-dot"></i><b>1</b><em>·</em><b>0</b></div><div class="st-ring st-ring--num"><span>2</span></div><div class="st-shield"><i></i></div></div><div class="st-switch"><button class="st-arrow st-prev" aria-label="Предыдущее оружие">◀</button><div class="st-gun"><svg viewBox="0 0 64 32" aria-hidden="true"><path d="M4 10h40l4 3h12v5H46l-3 3h-7l-2 9h-7l2-9H16l-4 8H6l3-8H4z"/></svg></div><button class="st-arrow st-next" aria-label="Следующее оружие">▶</button></div></div><canvas id="aim" width="260" height="260" aria-hidden="true"></canvas><div id="scope-overlay"><div class="scope-circle"><i class="scope-h"></i><i class="scope-v"></i><b></b></div></div>
+      <div class="hud-bottom"><div class="health"><span>ЗДОРОВЬЕ</span><b id="health">100</b><div class="bar"><i id="health-bar"></i></div><span class="armor-label">БРОНЯ <b id="armor">50</b></span></div><div class="weapon-hud"><div><small id="weapon-category">RIFLE</small><b id="weapon-name">AK-47</b></div><div class="ammo"><strong id="ammo">30</strong><span>/ <i id="reserve">90</i></span></div><div class="weapon-slot" id="weapon-slot">1</div></div></div>
+      <div id="interaction-hint"></div><div class="center-message" id="center-message"></div>
+      <button id="st-settings" class="st-settings" aria-label="Настройки">⚙</button>
+      <div id="st-sheet" class="st-sheet hidden" role="dialog" aria-label="Настройки STRACE">
+        <div class="st-sheet-card">
+          <header><div><small>STRACE</small><h2>Настройки</h2></div><button id="st-close" class="close-button" aria-label="Закрыть">×</button></header>
+          <div class="st-tabs" id="st-tabs">
+            <button class="active" data-st-tab="layout">РАСКЛАДКА</button>
+            <button data-st-tab="game">ИГРА</button>
+            <button data-st-tab="look">ВИД</button>
+          </div>
+          <div class="st-body">
+            <div class="st-pane" data-st-pane="layout">
+              <div class="vm-presets" id="st-presets">
+                <button class="vm-preset active" data-touch-preset="strace">STRACE</button>
+                <button class="vm-preset" data-touch-preset="classic">КЛАССИКА</button>
+                <button class="vm-preset" data-touch-preset="lefty">ЛЕВША</button>
+                <button class="vm-preset" data-touch-preset="minimal">МИНИМУМ</button>
+              </div>
+              <div class="vm-grid">
+                <label>Кнопки <output id="st-scale-out">100%</output><input id="st-scale" type="range" min="70" max="150" step="5" value="100"></label>
+                <label>Прозрачность <output id="st-alpha-out">100%</output><input id="st-alpha" type="range" min="30" max="100" step="5" value="100"></label>
+                <label>Стик <output id="st-stick-out">100%</output><input id="st-stick" type="range" min="70" max="150" step="5" value="100"></label>
+                <label>Чувствительность <output id="st-dead-out">0.18</output><input id="st-dead" type="range" min="5" max="40" step="1" value="18"></label>
+              </div>
+              <div class="vm-actions"><button class="secondary" id="st-reset">СБРОС</button><button class="secondary" id="st-move">РАССТАВИТЬ КНОПКИ</button></div>
+            </div>
+            <div class="st-pane hidden" data-st-pane="game">
+              <div class="vm-grid">
+                <label>Чувствительность <output id="st-sens-out">1.0</output><input id="st-sens" type="range" min="0.2" max="3" step="0.1" value="1"></label>
+                <label>Звук <output id="st-fx-out">100%</output><input id="st-fx" type="range" min="0" max="1" step="0.05" value="1"></label>
+              </div>
+              <p class="vm-note">Те же настройки, что в меню SETTINGS — меняются на ходу.</p>
+            </div>
+            <div class="st-pane hidden" data-st-pane="look">
+              <div class="vm-grid">
+                <label>Смещение X <output id="st-vmx-out">0.00</output><input id="st-vmx" type="range" min="-0.4" max="0.4" step="0.01" value="0"></label>
+                <label>Смещение Y <output id="st-vmy-out">0.00</output><input id="st-vmy" type="range" min="-0.4" max="0.4" step="0.01" value="0"></label>
+                <label>Масштаб <output id="st-vms-out">1.00</output><input id="st-vms" type="range" min="0.5" max="1.6" step="0.02" value="1"></label>
+              </div>
+              <p class="vm-note">Только внешний вид оружия в руках.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="touch-controls" aria-label="Сенсорное управление">
+        <div id="touch-stick" aria-label="Движение"><i></i></div>
+        <button id="touch-edit" class="touch-edit" aria-label="Настроить расположение кнопок">НАСТРОЙКА</button>
+        <div class="touch-actions">
+          <button class="touch-action touch-fire" data-touch="fire">ОГОНЬ</button>
+          <button class="touch-action touch-aim" data-touch="aim">SCOPE</button>
+          <button class="touch-action" data-touch="jump">ПРЫЖОК</button>
+          <button class="touch-action" data-touch="reload">R</button>
+          <button class="touch-action" data-touch="swap">СМЕНА</button>
+          <button class="touch-action" data-touch="use">E</button>
+          <button class="touch-action" data-touch="grenade">G</button>
+          <button class="touch-action touch-buy" data-touch="buy">BUY</button>
+        </div>
+      </div>
+    </section>
+    <section id="buy-menu" class="overlay hidden"><div class="buy-dialog"><header><div><small>BUY PHASE</small><h2>BUY MENU</h2></div><b id="buy-balance">$1100</b><button id="buy-close" class="close-button">×</button></header><div class="buy-categories" id="buy-categories"></div><div id="buy-items" class="buy-items"></div><div class="buy-footer">V / ESC · CLOSE</div></div></section>
+    <section id="weapon-preview" class="preview-overlay hidden"><button id="preview-back" class="preview-back">← BACK</button><canvas id="inspect-canvas"></canvas><div class="preview-info"><small>WEAPON INSPECTION</small><h2 id="preview-title"></h2><p id="preview-skin-title"></p><label class="preview-wear">СТЕПЕНЬ ИЗНОСА <output id="preview-wear-val">0.00</output><input id="preview-wear" type="range" min="0" max="1" step="0.01" value="0"><small id="preview-wear-name">ПРЯМО С ЗАВОДА</small></label><button id="preview-equip" class="primary">EQUIP</button><span>АВТОВРАЩЕНИЕ · КОЛЕСО — МАСШТАБ</span></div></section>
+    <section id="voice-wheel" class="overlay hidden"><div class="dialog"><div class="section-label">ГОЛОСОВЫЕ ФРАЗЫ</div><h2>Фразы</h2><div id="voice-list" class="voice-list"></div><p class="subtle">Держи X — меню открыто</p></div></section>
+    <div id="lock-hint" class="hidden">Нажмите, чтобы захватить мышь · Esc — меню</div>
+  </main>
+  <script type="module" src="game.js"></script>
+</body>
+</html>

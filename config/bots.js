@@ -1,0 +1,1 @@
+export const difficulty={easy:{reaction:1.35,accuracy:.48,rate:1.15,range:23,speed:2.5},normal:{reaction:.72,accuracy:.66,rate:.82,range:31,speed:3},hard:{reaction:.4,accuracy:.82,rate:.59,range:42,speed:3.4}};
