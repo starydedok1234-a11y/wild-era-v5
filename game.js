@@ -343,9 +343,6 @@ function drawCrosshairPreview(){
   /* a thin 100% reference frame so the user sees the same pixel scale as the game */
   ctx.save();ctx.setLineDash([3*dpr,4*dpr]);ctx.strokeStyle='rgba(198,240,107,.16)';ctx.lineWidth=dpr;
   ctx.strokeRect(cx-120*dpr,cy-40*dpr,240*dpr,80*dpr);ctx.restore();
-  ctx.save();ctx.translate(cx,cy);ctx.scale(dpr,dpr);
-  drawCrosshair2D(ctx,0,0,0,0,{...st,gap:st.gap*0.5+2},{});  /* gap halves in the preview only when huge */
-  ctx.restore();
   ctx.save();ctx.translate(cx,cy);ctx.scale(dpr,dpr);drawCrosshair2D(ctx,0,0,0,0,st,{});ctx.restore();
   ctx.fillStyle='rgba(233,240,223,.42)';ctx.font='600 '+(10*dpr)+'px "Barlow Condensed",sans-serif';
   ctx.fillText((st.color||'').toUpperCase()+' · '+st.style.toUpperCase()+' · GAP '+Math.round(st.gap)+' · LEN '+st.len+' · TH '+st.thickness,10*dpr,H-10*dpr);
@@ -586,6 +583,13 @@ function knifeMatFor(name,wearOverride){
 }
 const fbxLoader=(typeof FBXLoader!=='undefined')?new FBXLoader():null;
 
+/* every gun is shown standing upright in the inspection preview; knives keep their own view */
+const INSPECT_UPRIGHT={};
+function uprightRotation(cfg,base){
+  if(cfg&&cfg.knife)return base.slice();
+  const box=new THREE.Box3().setFromObject(cfg.__probe||new THREE.Object3D());
+  return base.slice();
+}
 const KNIFE_VIEW={melee_knife:{scale:.34,off:[.31,-.17,-.68],rot:[0,Math.PI/2,0]},
  melee_karambit:{scale:.30,off:[.22,-.10,-.46],rot:[0,Math.PI/2,0]},
  melee_butterfly:{scale:.32,off:[.26,-.14,-.58],rot:[0,Math.PI/2,0]},
@@ -766,10 +770,13 @@ function attachRealArms(holder,cfg){
     root.traverse(n=>{if(n.isSkinnedMesh){n.frustumCulled=false;n.castShadow=false}});
     const holder2=new THREE.Group();
     const k=1.0/A.h;                       /* normalise to ~1 unit, then the offset scales it */
-    const sc=(cfg&&cfg.knife)?0.46:0.52;
+    /* arms.fbx is authored in Blender units with the hands near the origin;
+       normalise by its own height and push it under the weapon */
+    const sc=(cfg&&cfg.knife)?1.15:1.05;
     root.scale.setScalar(k*sc);
-    root.position.set(...ARMS_OFFSET.pos);
-    root.rotation.set(...ARMS_OFFSET.rot);
+    root.position.set(0,(cfg&&cfg.knife)?-0.42:-0.34,0.06);
+    root.rotation.set(0,Math.PI,0);
+    window.__armsDbg={h:+A.h.toFixed(3),sc:+(k*sc).toFixed(4)};
     holder2.add(root);holder.add(holder2);
     const bones=armsBoneIndex(root);
     weaponDecor.hands={root:holder2,real:root,bones,left:bones.L.hand,right:bones.R.hand,
@@ -917,7 +924,7 @@ function renderCrosshairControls(){
    colBox.querySelectorAll('.ch-swatch').forEach(b=>b.onclick=()=>{prefs.crosshair.color=b.dataset.col;save();applyCrosshair();renderCrosshairControls();drawCrosshairPreview()});
  }
  const bind=(id,key,parse=(x)=>x)=>{const el=$(id);if(!el)return;
-   el.oninput=()=>{const v=parse(el.type==='checkbox'?el.checked:el.value);prefs.crosshair[key]=v;const out=$('#'+id+'-val');if(out)out.textContent=v;save();applyCrosshair();drawCrosshairPreview()};
+   el.oninput=()=>{const v=parse(el.type==='checkbox'?el.checked:el.value);prefs.crosshair[key]=v;const out=$('#'+id+'-val');if(out)out.textContent=v;save();applyCrosshair()};
    if(el.type==='checkbox')el.checked=!!c[key];else el.value=c[key];
    const out=$('#'+id+'-val');if(out)out.textContent=c[key];
  };
@@ -1213,6 +1220,11 @@ function updateUpgradeSector(){
  const arrow=$('#upgrade-arrow'),visual=$('#upgrade-visual');
  const p=upgradeChance(),deg=(p*3.6).toFixed(2);
  if(visual){visual.style.setProperty('--upgrade-sector',deg+'deg');visual.style.setProperty('--upgrade-sector-pct',deg+'deg');visual.dataset.chance=p}
+ /* the sector element gets the conic gradient directly, so it is visible even if the
+    CSS custom property is not inherited (that is why it stayed dark before) */
+ const sec=$('#upgrade-sector');
+ if(sec)sec.style.background='conic-gradient(from -90deg, rgba(182,232,91,.92) 0deg, '+deg+'deg, rgba(120,150,90,.16) '+deg+'deg, rgba(120,150,90,.16) 360deg)';
+ for(const id of ['#upgrade-arrow-zone','#upgrade-bar-zone']){const el=$(id);if(el)el.style.width=Math.max(1,p)+'%'}
  if(arrow)arrow.style.setProperty('--dial-arrow',deg+'deg');
  /* mode stages (arrow / bar) share the same number */
  const tgt=$('#upgrade-target');
@@ -1798,11 +1810,12 @@ function inspStageFrame(){
  if(shown<1400){wrap.visible=false;if(inspStage.renderer)inspStage.renderer.render(inspStage.scene,inspStage.camera);inspStage.raf=requestAnimationFrame(inspStageFrame);return}
  wrap.visible=true;
  const now=performance.now();
- const dragging=!!previewDrag||(now-(inspStage.lastDrag||0))<3000;
  if(inspStage.rotY==null)inspStage.rotY=0;
- if(!dragging)inspStage.rotY+=.0075;
+ if(inspStage.rotX==null)inspStage.rotX=0;
+ /* no auto-spin: the model stands still and follows the user's drag */
  wrap.rotation.set(0,0,0);
- wrap.rotation.order='YXZ';wrap.rotation.y=inspStage.rotY;
+ wrap.rotation.order='YXZ';
+ wrap.rotation.y=inspStage.rotY;wrap.rotation.x=inspStage.rotX;
  wrap.position.set(0,.42,0);
  if(inspStage.glow)inspStage.glow.intensity=1.1+Math.sin(t*2.4)*.35;
  inspStage.renderer.render(inspStage.scene,inspStage.camera);
@@ -1858,9 +1871,13 @@ function inspStageShow(cfg,skinId){
    if(isKnife){const ax=[sz.x,sz.y,sz.z],m=Math.max(...ax),mi=ax.indexOf(m);const knifeUp=!!(activeKnife()&&activeKnife().tipUp!==false);
      if(mi===0)object.rotation.z=Math.PI/2;else if(mi===2)object.rotation.x=Math.PI/2;
      if(knifeUp){object.rotation.x+=Math.PI}}
-   if(!isKnife){if(sz.z>sz.x*1.3)object.rotation.x=Math.PI/2;
-   else if(sz.y>sz.x*1.25)object.rotation.z=-Math.PI/2;}
-   else if(!isKnife){object.rotation.set(0,0,0)}
+   /* guns: stand the model on its butt so the barrel points UP (vertical),
+     knives keep their own orientation */
+   if(!isKnife){object.rotation.set(0,0,0);object.updateMatrixWorld(true);
+     const b3=new THREE.Box3().setFromObject(object),s3=b3.getSize(new THREE.Vector3());
+     if(s3.x>=s3.y&&s3.x>=s3.z)object.rotation.z=Math.PI/2;      /* longest axis is X -> turn it up */
+     else if(s3.z>=s3.y&&s3.z>=s3.x)object.rotation.x=-Math.PI/2; /* longest axis is Z -> turn it up */
+     object.updateMatrixWorld(true)}
    object.position.set(0,0,0);object.updateMatrixWorld(true);
    const inner=new THREE.Group();inner.add(object);
    const b2=new THREE.Box3().setFromObject(object),c2=b2.getCenter(new THREE.Vector3());
@@ -1891,7 +1908,12 @@ function openWeaponPreview(item){
 }
 function resizePreview(){inspStageResize()}
 function closeWeaponPreview(){$('#weapon-preview').classList.add('hidden');selectedInventory=null}
-$('#inspect-canvas').addEventListener('pointerdown',e=>{e.preventDefault();previewDrag=null});window.addEventListener('pointerup',()=>previewDrag=null);$('#inspect-canvas').addEventListener('wheel',e=>{e.preventDefault();if(!inspStage.camera)return;inspStage.camera.position.z=THREE.MathUtils.clamp(inspStage.camera.position.z+e.deltaY*.003,2.0,6)},{passive:false});
+/* drag to turn the item in the inspection preview (mouse + touch) */
+$('#inspect-canvas').addEventListener('pointerdown',e=>{e.preventDefault();previewDrag={x:e.clientX,y:e.clientY};inspStage.lastDrag=performance.now();try{e.target.setPointerCapture(e.pointerId)}catch(_){}});
+$('#inspect-canvas').addEventListener('pointermove',e=>{if(!previewDrag)return;e.preventDefault();
+ const dx=e.clientX-previewDrag.x,dy=e.clientY-previewDrag.y;previewDrag={x:e.clientX,y:e.clientY};inspStage.lastDrag=performance.now();
+ inspStage.rotY=(inspStage.rotY||0)+dx*.010;inspStage.rotX=THREE.MathUtils.clamp((inspStage.rotX||0)+dy*.008,-1.2,1.2)});
+['pointerup','pointercancel','pointerleave'].forEach(ev=>window.addEventListener(ev,()=>{if(previewDrag){previewDrag=null;inspStage.lastDrag=performance.now()}}));$('#inspect-canvas').addEventListener('wheel',e=>{e.preventDefault();if(!inspStage.camera)return;inspStage.camera.position.z=THREE.MathUtils.clamp(inspStage.camera.position.z+e.deltaY*.003,2.0,6)},{passive:false});
 function openBuyMenu(){if(state!=='playing'||!isBombMode()||elapsed>match.buyUntil||!['competitive','casual'].includes(match.mode))return;setAim(false);mouseDown=false;document.exitPointerLock?.();$('#buy-menu').classList.remove('hidden');renderBuyMenu()}
 function closeBuyMenu(){$('#buy-menu').classList.add('hidden');if(state==='playing'&&!touchDevice)document.body.requestPointerLock?.()}
 function renderBuyMenu(){const bal=$('#buy-balance');bal.textContent=`$${prefs.cash}`;const cats=['Pistols','SMG','Rifles','Sniper Rifles','Shotguns','Machine Guns','Equipment'];const cr=$('#buy-categories');cr.innerHTML='';cats.forEach(c=>{const b=document.createElement('button');b.className='category-chip'+(c===activeBuyCategory?' active':'');b.textContent=c;b.onclick=()=>{activeBuyCategory=c;renderBuyMenu()};cr.append(b)});const root=$('#buy-items');root.innerHTML='';const items=activeBuyCategory==='Equipment'?[{id:'armor',name:'Kevlar Vest',price:650},{id:'helmet',name:'Helmet + Vest',price:1000},{id:'grenade',name:'HE Grenade',price:300},{id:'flash',name:'Flashbang',price:200},{id:'smoke',name:'Smoke Grenade',price:300},{id:'defuse',name:'Набор сапёра',price:400}]:weapons.filter(w=>categoryFor(w)===activeBuyCategory).map(w=>({id:w.id,name:w.name,price:weaponPrice(w),weapon:w}));items.forEach(it=>{const b=document.createElement('button');b.className='buy-item';const owned=player&&(player.loadout.includes(it.id)||it.id==='armor'&&player.armor>=100||it.id==='helmet'&&player.helmet||it.id==='defuse'&&player.defuseKit);b.innerHTML=`<span class="weapon-icon">▰</span><b>${it.name}</b><small>${owned?'PURCHASED':`$${it.price}`}</small>`;b.disabled=owned||prefs.cash<it.price;b.onclick=()=>purchaseItem(it);root.append(b)})}
@@ -1943,6 +1965,27 @@ function damagePlayer(amount){if(state!=='playing'||player.health<=0)return;cons
 function respawnPlayer(){const m=maps[match.map],spawn=match.side==='blue'?m.spawnA[0]:m.spawnB[0];player.health=100;player.armor=50;player.pos.set(spawn[0]+(Math.random()-.5)*3,1.65,spawn[1]+(Math.random()-.5)*3);player.velY=0;camera.position.copy(player.pos);updateHud();showMessage('ВОЗРОЖДЕНИЕ','',950)}
 function reload(){if(state!=='playing'||!player||player.health<=0||player.reloading||actionType==='inspect')return;const i=player.slot,cfg=equippedWeapon(i);if(cfg.knife)return;if(player.ammo[i]>=cfg.mag||player.reserve[i]<=0){toast(player.reserve[i]<=0?'НЕТ ЗАПАСА':'МАГАЗИН ПОЛОН');return}player.reloading=true;player.reloadAt=elapsed+cfg.reload;actionType='reload';actionProgress=elapsed;playWeaponClip('reload');playSound(cfg.reloadSound||sounds.reload,true);toast('ПЕРЕЗАРЯДКА')}
 function addBulletHole(hit){if(!hit?.object?.isMesh||!hit.face)return;const target=hit.object;target.updateWorldMatrix(true,false);const normal=hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(target.matrixWorld)).normalize();const worldPosition=hit.point.clone().addScaledVector(normal,.003);const worldRotation=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),normal).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),Math.random()*Math.PI*2));const decal=new THREE.Mesh(new THREE.PlaneGeometry(.34,.191),new THREE.MeshBasicMaterial({map:bulletHoleTexture,transparent:true,alphaTest:.015,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide,toneMapped:false}));decal.position.copy(target.worldToLocal(worldPosition));decal.quaternion.copy(target.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(worldRotation));decal.userData.bulletDecal=true;decal.renderOrder=2;target.add(decal);bulletDecals.push(decal);if(bulletDecals.length>120){const oldest=bulletDecals.shift();oldest.parent?.remove(oldest);oldest.geometry.dispose();oldest.material.dispose()}}
+const inspectView={yaw:0,pitch:0,drag:false,x:0,y:0};
+function inspectDragStart(e){
+  if(actionType!=='inspect')return;
+  inspectView.drag=true;inspectView.x=e.clientX;inspectView.y=e.clientY;
+}
+function inspectDragMove(e){
+  if(!inspectView.drag||actionType!=='inspect')return;
+  const dx=(e.clientX-inspectView.x),dy=(e.clientY-inspectView.y);
+  inspectView.x=e.clientX;inspectView.y=e.clientY;
+  inspectView.yaw=THREE.MathUtils.clamp(inspectView.yaw+dx*.010,-2.4,2.4);
+  inspectView.pitch=THREE.MathUtils.clamp(inspectView.pitch+dy*.008,-1.0,1.0);
+}
+function inspectDragEnd(){inspectView.drag=false}
+function bindInspectDrag(){
+  if(window.__inspDragBound)return;window.__inspDragBound=1;
+  const cv=document.getElementById('game')||document.body;
+  document.addEventListener('pointerdown',e=>{if(state==='playing')inspectDragStart(e)});
+  document.addEventListener('pointermove',e=>{if(state==='playing')inspectDragMove(e)});
+  document.addEventListener('pointerup',inspectDragEnd);
+  document.addEventListener('pointercancel',inspectDragEnd);
+}
 function inspectWeapon(){if(state!=='playing'||player.reloading||actionType==='inspect')return;const c=equippedWeapon();actionType='inspect';actionProgress=elapsed;player.inspectDuration=inspectProfile(c).dur;playWeaponClip('inspect');}
 function setAim(on){const w=equippedWeapon();aim=!!on&&(['SNIPER'].includes(w.hud)||['rif_aug','rif_sg556'].includes(w.id));if(player)player.aim=aim;camera.fov=aim?24:76;camera.updateProjectionMatrix();$('#scope-overlay')?.classList.toggle('active',aim);if($('#scope-overlay'))$('#scope-overlay').dataset.weapon=w.id;$('#scope-overlay')?.classList.toggle('optic-scope',['rif_aug','rif_sg556'].includes(w.id));$('#crosshair').classList.toggle('hidden',aim);if(weaponView){weaponView.visible=!aim;if(!aim)weaponView.position.set(0,0,0)}}
 function switchWeapon(slot){if(aim)setAim(false);if(state!=='playing'||slot<0||slot>5||slot===player.slot)return;player.reloading=false;player.pendingShot=0;player.fanFire=false;actionType='draw';actionProgress=elapsed;player.slot=slot;createWeaponView();updateHud();}
@@ -1955,18 +1998,16 @@ function animateWeapon(dt){if(!weaponView||!player)return;const cfg=equippedWeap
   if(actionType==='draw'){const deagle=cfg.id==='pist_deagle',dur=deagle?.66:.34,t=THREE.MathUtils.clamp((elapsed-actionProgress)/dur,0,1),v=1-ease(t);y-=.23*v;z+=.18*v;rz+=.48*v;if(deagle){const sp=ease(t);ry+=Math.PI*2*sp;rz+=Math.sin(t*Math.PI)*.55;rx-=.3*Math.sin(t*Math.PI);y-=.05*Math.sin(t*Math.PI)}if(t>=1)actionType=''}
   if(actionType==='reload'){const t=THREE.MathUtils.clamp((elapsed-actionProgress)/cfg.reload,0,1),lift=t<.18?ease(t/.18):t>.82?1-ease((t-.82)/.18):1,roll=cfg.hud==='PISTOL'?.62:cfg.hud==='SNIPER'?.28:cfg.hud==='SHOTGUN'?.55:.52;y+=.045*lift;z+=.075*lift;x+=.045*lift;rz-=roll*lift*.75;rx-=.15*lift;ry+=.12*lift;
   if(cfg.hud==='RIFLE'){ry+=.2*lift;const bolt=t>.7&&t<.92?Math.sin((t-.7)/.22*Math.PI):0;rx+=bolt*.15;y-=bolt*.04}else if(cfg.hud==='SHOTGUN'){rx-=.11*lift}}
-  if(actionType==='inspect'){/* per-weapon / per-knife showcase profile — each knife has its own motion */
+  if(actionType==='inspect'){/* the item is HELD in front of the camera: level, and the user turns it.
+   Nothing auto-spins any more — the old showcase spin is what threw the model out of frame. */
  const P=inspectProfile(cfg),dur=player.inspectDuration||P.dur;
  const t=THREE.MathUtils.clamp((elapsed-actionProgress)/dur,0,1);
- const intro=ease(Math.min(1,t/.16)),outro=1-ease(Math.min(1,Math.max(0,(t-.84)/.16))),hold=Math.min(intro,outro);
- const s1=Math.sin(Math.min(1,Math.max(0,(t-.08)/.84))*Math.PI);
- x+=P.swing[0]*hold; y+=P.swing[1]*hold+Math.sin(t*Math.PI*4)*.012*hold; z+=P.swing[2]*hold;
- ry+=P.spin[1]*s1*hold; rx+=P.spin[0]*s1*hold; rz+=P.spin[2]*s1*hold;
- if(P.ring){/* karambit: the blade swings around the finger ring */
-   const a=Math.min(1,Math.max(0,(t-.10)/.72));
-   ry+=Math.PI*2*ease(a)*hold; rz+=Math.sin(a*Math.PI)*P.roll*hold; rx-=Math.sin(a*Math.PI)*.35*hold}
- rz+=P.roll*.55*hold; y+=P.rise*hold;
- if(t>=1)actionType=''}
+ const intro=ease(Math.min(1,t/.14)),outro=1-ease(Math.min(1,Math.max(0,(t-.88)/.12))),hold=Math.min(intro,outro);
+ x+=P.swing[0]*hold; y+=P.swing[1]*hold; z+=P.swing[2]*hold;
+ y+=P.rise*hold;
+ /* the user's drag, applied around the item's own centre — no auto rotation */
+ ry+=inspectView.yaw*hold; rx+=inspectView.pitch*hold;
+ if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0}}
   if(weaponDecor?.fire>0){z-=.035*(weaponDecor.fire/.11);weaponDecor.fire=Math.max(0,weaponDecor.fire-dt)}
 if(weaponDecor?.hands){const H=weaponDecor.hands,L=H.left,R=H.right;L.position.copy(L.userData.base);R.position.copy(R.userData.base);L.rotation.copy(L.userData.rot);R.rotation.copy(R.userData.rot);
 const hb=Math.sin(elapsed*7)*.006*moveBlend;L.position.y+=hb;R.position.y+=hb;
