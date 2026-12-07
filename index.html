@@ -90,12 +90,32 @@
           <div class="upgrade-top"><div class="upgrade-slot"><small>ВАШ ПРЕДМЕТ</small><div id="upgrade-owned" class="upgrade-owned"></div></div><div class="upgrade-chance"><b id="upgrade-pct">0%</b><span>ШАНС</span></div><div class="upgrade-slot"><small>ПРИЗ</small><div id="upgrade-prize" class="upgrade-owned"></div></div></div>
           <label class="upgrade-picker-label">ПРЕДМЕТ ИЗ ИНВЕНТАРЯ<select id="upgrade-picker"><option value="">Выбери скин</option></select></label>
           <label class="upgrade-picker-label">СКИН, КОТОРЫЙ ХОЧЕШЬ ПОЛУЧИТЬ<select id="upgrade-target"><option value="">Выбери целевой скин</option></select></label>
-          <div class="upgrade-wheel-wrap" id="upgrade-visual">
+          <div class="upgrade-wheel-wrap" id="upgrade-visual" data-mode="wheel" data-chance="0">
             <div class="upgrade-dial">
+              <div class="upgrade-sector" id="upgrade-sector"></div>
               <div class="upgrade-dial-arrow" id="upgrade-arrow"><i></i></div>
               <div class="upgrade-dial-center"><b id="upgrade-chance">0%</b><small>ШАНС</small></div>
             </div>
-            <div class="wheel-caption">Стрелка крутится, центр закреплён. Чем ближе редкость — тем выше шанс.</div>
+            <div class="upgrade-arrow-stage" id="upgrade-arrow-stage">
+              <div class="upgrade-zone-legend"><span class="zg"></span>зелёная зона = шанс успеха<b id="upgrade-arrow-pct">0%</b></div>
+              <div class="upgrade-arrow-track">
+                <div class="upgrade-arrow-zone" id="upgrade-arrow-zone"></div>
+                <div class="upgrade-arrow-marker" id="upgrade-arrow-marker"></div>
+              </div>
+            </div>
+            <div class="upgrade-bar-stage" id="upgrade-bar-stage">
+              <div class="upgrade-zone-legend"><span class="zg"></span>зелёная зона = шанс успеха<b id="upgrade-bar-pct">0%</b></div>
+              <div class="upgrade-bar-track">
+                <div class="upgrade-bar-zone" id="upgrade-bar-zone"></div>
+                <div class="upgrade-bar-marker" id="upgrade-bar-marker"></div>
+              </div>
+            </div>
+            <div class="upgrade-mode-switch" id="upgrade-mode">
+              <button data-mode="wheel" class="active">КОЛЕСО</button>
+              <button data-mode="arrow">СТРЕЛКА</button>
+              <button data-mode="bar">ПОЛОСА</button>
+            </div>
+            <div class="wheel-caption" id="upgrade-caption">Зелёный сектор колеса — реальный шанс. Стрелка останавливается там, где выпал ролл.</div>
           </div>
           <div id="upgrade-mult" class="upgrade-mult"></div>
           <label class="wear-picker-label">ЖЕЛАЕМАЯ СТЕПЕНЬ ИЗНОСА<select id="upgrade-wear"><option value="random">Случайная</option><option value="fn">Прямо с завода</option><option value="mw">Немного поношенное</option><option value="ft">После полевых испытаний</option><option value="ww">Поношенное</option><option value="bs">Закалённое в боях</option></select></label>
@@ -190,7 +210,7 @@
     <section id="result" class="overlay hidden"><div class="dialog"><div class="section-label">МАТЧ ЗАВЕРШЁН</div><h2 id="result-title">Победа</h2><p id="result-score"></p><div class="stats"><span>УСТРАНЕНИЯ <b id="stat-kills">0</b></span><span>ПОГИБЛИ <b id="stat-deaths">0</b></span></div><button class="primary" id="play-again">ПЕРЕИГРАТЬ</button><button class="secondary" id="result-menu">В ГЛАВНОЕ МЕНЮ</button></div></section>
     <section id="hud" class="hidden">
       <div class="hud-top"><div class="team-score"><b id="blue-score">0</b><span>СИНИЕ</span><i></i><span>КРАСНЫЕ</span><b id="red-score">0</b></div><div id="timer">10:00</div><button id="hud-pause" aria-label="Пауза">Ⅱ</button></div>
-      <div id="objective"></div><div id="toast"></div><div id="round-blackout" aria-hidden="true"></div><div id="plant-code" class="hidden"></div><div id="screen-flash"></div><div id="killfeed" aria-live="polite"></div><canvas id="minimap" width="192" height="192" aria-label="Мини-карта"></canvas><div id="crosshair"><i></i><i></i><i></i><i></i><b></b></div><div id="strace"><div class="st-round"><div class="st-ring"><span>3</span></div><div class="st-mid"><i class="st-dot"></i><b>1</b><em>·</em><b>0</b></div><div class="st-ring st-ring--num"><span>2</span></div><div class="st-shield"><i></i></div></div><div class="st-switch"><button class="st-arrow st-prev" aria-label="Предыдущее оружие">◀</button><div class="st-gun"><svg viewBox="0 0 64 32" aria-hidden="true"><path d="M4 10h40l4 3h12v5H46l-3 3h-7l-2 9h-7l2-9H16l-4 8H6l3-8H4z"/></svg></div><button class="st-arrow st-next" aria-label="Следующее оружие">▶</button></div></div><canvas id="aim" width="260" height="260" aria-hidden="true"></canvas><div id="scope-overlay"><div class="scope-circle"><i class="scope-h"></i><i class="scope-v"></i><b></b></div></div>
+      <div id="objective"></div><div id="toast"></div><div id="round-blackout" aria-hidden="true"></div><div id="plant-code" class="hidden"></div><div id="screen-flash"></div><div id="killfeed" aria-live="polite"></div><canvas id="minimap" width="192" height="192" aria-label="Мини-карта"></canvas><div id="crosshair"></div><div id="strace"><div class="st-round"><div class="st-ring"><span>3</span></div><div class="st-mid"><i class="st-dot"></i><b>1</b><em>·</em><b>0</b></div><div class="st-ring st-ring--num"><span>2</span></div><div class="st-shield"><i></i></div></div><div class="st-switch"><button class="st-arrow st-prev" aria-label="Предыдущее оружие">◀</button><div class="st-gun"><svg viewBox="0 0 64 32" aria-hidden="true"><path d="M4 10h40l4 3h12v5H46l-3 3h-7l-2 9h-7l2-9H16l-4 8H6l3-8H4z"/></svg></div><button class="st-arrow st-next" aria-label="Следующее оружие">▶</button></div></div><canvas id="aim" width="260" height="260" aria-hidden="true"></canvas><div id="scope-overlay"><div class="scope-circle"><i class="scope-h"></i><i class="scope-v"></i><b></b></div></div>
       <div class="hud-bottom"><div class="health"><span>ЗДОРОВЬЕ</span><b id="health">100</b><div class="bar"><i id="health-bar"></i></div><span class="armor-label">БРОНЯ <b id="armor">50</b></span></div><div class="weapon-hud"><div><small id="weapon-category">RIFLE</small><b id="weapon-name">AK-47</b></div><div class="ammo"><strong id="ammo">30</strong><span>/ <i id="reserve">90</i></span></div><div class="weapon-slot" id="weapon-slot">1</div></div></div>
       <div id="interaction-hint"></div><div class="center-message" id="center-message"></div>
       <button id="st-settings" class="st-settings" aria-label="Настройки">⚙</button>
