@@ -915,3 +915,20 @@ body.touch-mode #touch-controls{display:block}
 #menu label select,#menu label input{margin:0!important}
 #menu .tab-content{padding-top:6px}
 #menu #tab-play .section-label{color:#c6f06b!important;margin:0 0 12px!important}
+
+/* ARSENAL: the slot column collapsed to 79px and got clipped outside the card.
+   Give the layout a fixed two-column grid with a sane minimum. */
+#tab-arsenal .arsenal-layout{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(300px,340px)!important;
+  gap:18px!important;align-items:start;width:100%!important}
+#tab-arsenal .arsenal-slots{display:grid!important;gap:8px;width:100%!important;min-width:0}
+#tab-arsenal .arsenal-slot{min-height:64px;padding:10px 12px!important;display:grid!important;
+  grid-template-columns:1fr auto;align-content:center;gap:4px}
+#tab-arsenal .weapon-list{max-height:none!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  overflow:visible!important;gap:8px}
+#tab-arsenal .weapon-choice{min-height:58px;padding:10px 12px 10px 40px!important;position:relative;
+  display:flex;flex-direction:column;justify-content:center;gap:2px}
+#tab-arsenal .weapon-choice b{font-size:12px;letter-spacing:.02em}
+#tab-arsenal .weapon-choice small{font-size:9px;margin:0}
+#tab-arsenal .weapon-choice .weapon-icon{position:absolute;left:12px;top:50%;transform:translateY(-50%)}
+@media(max-width:900px){#tab-arsenal .arsenal-layout{grid-template-columns:1fr!important}
+  #tab-arsenal .weapon-list{grid-template-columns:1fr!important}}
