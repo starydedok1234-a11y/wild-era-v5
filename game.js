@@ -818,8 +818,9 @@ function attachRealArms(holder,cfg){
          and below it so both hands land on the weapon, not in front of the lens */
       /* the holder is placed in CAMERA space: just under and in front of the
          lens, where the gun is held. root keeps only its own skeleton offset. */
-      holder2.position.set(0.13,-0.26,-0.46);
-      holder2.scale.setScalar(2.2);
+      /* placed in CAMERA space, just under and behind the gun */
+      holder2.position.set(0.10,-0.30,-0.30);
+      holder2.scale.setScalar(1.0);
       holder2.rotation.set(0,0,0);
       root.position.set(0,0,0);
     }catch(e){}
@@ -2096,7 +2097,8 @@ function animateWeapon(dt){if(!weaponView||!player)return;const cfg=equippedWeap
    const t=THREE.MathUtils.clamp((elapsed-actionProgress)/cfg.reload,0,1),
      lift=t<.16?ease(t/.16):t>.84?1-ease((t-.84)/.16):1,
      roll=cfg.hud==='PISTOL'?.34:cfg.hud==='SNIPER'?.2:cfg.hud==='SHOTGUN'?.4:.3;
-   y+=.20*lift; z+=.05*lift; x-=.02*lift; rz+=roll*lift; rx+=.16*lift; ry-=.14*lift;
+   /* move the gun left and tilt it, so the magazine side faces the camera */
+   y+=.20*lift; z+=.05*lift; x-=.13*lift; rz+=roll*lift; rx+=.16*lift; ry-=.10*lift;
    if(cfg.hud==='RIFLE'){const bolt=t>.7&&t<.92?Math.sin((t-.7)/.22*Math.PI):0;rx+=bolt*.15;y+=bolt*.03}
    else if(cfg.hud==='SHOTGUN'){rx+=.1*lift}}
   if(actionType==='inspect'){
@@ -2126,17 +2128,17 @@ function animateWeapon(dt){if(!weaponView||!player)return;const cfg=equippedWeap
    }else if(kn==='melee_butterfly'){
      /* three tricks: open-flip, finger twirl, close-flip */
      const ph=Math.min(1,t/.94),seg=Math.floor(ph*3),loc=(ph*3)%1,e=ease(loc);
-     if(seg===0){spinZ-=.45*e;spinX+=Math.PI*.30*e;spinY+=Math.PI*.45*e}
-     else if(seg===1){spinY+=Math.PI*.45+Math.PI*2*e;spinZ+=Math.sin(loc*Math.PI)*.7;spinX-=Math.sin(loc*Math.PI)*.4}
-     else{spinY+=Math.PI*.45+Math.PI*2+Math.PI*.4*(1-e);spinZ+=Math.sin(loc*Math.PI)*.3}
+     if(seg===0){spinZ-=.30*e;spinX+=Math.PI*.18*e;spinY+=Math.PI*.30*e}
+     else if(seg===1){spinY+=Math.PI*.30+Math.PI*2*e;spinZ+=Math.sin(loc*Math.PI)*.45;spinX-=Math.sin(loc*Math.PI)*.22}
+     else{spinY+=Math.PI*.30+Math.PI*2+Math.PI*.3*(1-e);spinZ+=Math.sin(loc*Math.PI)*.2}
    }else{
      /* knives and guns: one slow turn, guns stand upright */
      spinY+=P.spin[1]*t; spinZ+=P.roll*.55*Math.sin(t*Math.PI);
    }
-   /* centre-screen framing, scaled by how big the weapon is */
+   /* centre-screen framing, pulled back so the whole item stays in view */
    const big=(cfg.hud==='SNIPER'||cfg.hud==='HEAVY');
-   y+=.06+.10*hold;
-   z-=(big?.72:.60)+(1-hold)*.16;
+   y+=.02+.04*hold;
+   z-=(big?.52:.44)+(1-hold)*.08;
    x-=.02;
    ry+=spinY*hold; rx+=spinX*hold; rz+=spinZ*hold;
    if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0;inspectView.idleSpin=0}
