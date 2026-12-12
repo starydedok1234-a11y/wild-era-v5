@@ -753,6 +753,7 @@ function vmPrevRebuild(){
 }
 function drawViewmodelPreview(){vmPrevRebuild();if(!vmPrev.raf)vmPrevLoop()}
 window.__vmPrevDbg=()=>({built:!!vmPrev.renderer,model:!!vmPrev.model,fov:vmPrev.camera&&vmPrev.camera.fov,raf:vmPrev.raf})
+window.__chStyle=()=>crosshairStyle();
 window.__weCh=(patch)=>{if(patch){prefs.crosshair={...prefs.crosshair,...patch};save()}applyCrosshair();renderCrosshairControls();return JSON.stringify(prefs.crosshair)}
 window.__weUp=()=>{const r=[];for(const src of uploadedSkins){const p=upgradeChanceFor(src,uploadedSkins.find(t=>t.name==='Great Times'));if(p)r.push(src.name+'/'+src.weapon+' -> GT = '+p+'%')}return r.slice(0,12)}
 window.__weUp2=()=>{const gt=uploadedSkins.find(s=>s.name==='Great Times');const out=[];for(const s of uploadedSkins.slice(0,14)){out.push(s.name+'('+skinBaseValue(s)+') -> '+gt.name+'('+skinBaseValue(gt)+') = '+upgradeChanceFor(s,gt)+'%')}return out}
@@ -767,7 +768,14 @@ function attachRealArms(holder,cfg){
     if(weaponDecor&&weaponDecor.hands&&weaponDecor.hands.root){holder.remove(weaponDecor.hands.root)}
     let root;
     try{root=cloneSkinned(A.scene)}catch(e){root=A.scene}
-    root.traverse(n=>{if(n.isSkinnedMesh){n.frustumCulled=false;n.castShadow=false}});
+    root.traverse(n=>{
+      if(n.isSkinnedMesh){n.frustumCulled=false;n.castShadow=false}
+      /* arms.fbx also carries the source scene's knife / pistol / sculpt props.
+         The viewmodel draws its own weapon, so those would be a second gun in
+         the player's hands — hide every non-arm node. */
+      if(n.name==='knife'||n.name==='pistol'||n.name==='sculpt')n.visible=false;
+      if(n.isMesh&&!n.isSkinnedMesh)n.visible=false;
+    });
     const holder2=new THREE.Group();
     const k=1.0/A.h;                       /* normalise to ~1 unit, then the offset scales it */
     /* arms.fbx is authored in Blender units with the hands near the origin;
@@ -923,8 +931,15 @@ function renderCrosshairControls(){
    colBox.innerHTML=CH_COLORS.map(col=>`<button class="ch-swatch" data-col="${col}" style="background:${col}" aria-label="${col}"></button>`).join('');
    colBox.querySelectorAll('.ch-swatch').forEach(b=>b.onclick=()=>{prefs.crosshair.color=b.dataset.col;save();applyCrosshair();renderCrosshairControls();drawCrosshairPreview()});
  }
- const bind=(id,key,parse=(x)=>x)=>{const el=$(id);if(!el)return;
-   el.oninput=()=>{const v=parse(el.type==='checkbox'?el.checked:el.value);prefs.crosshair[key]=v;const out=$('#'+id+'-val');if(out)out.textContent=v;save();applyCrosshair()};
+ const bind=(id,key,parse=(x)=>x)=>{const el=document.getElementById(id);if(!el){window.__log&&window.__log('missing #'+id);return}
+   el.oninput=()=>{const v=parse(el.type==='checkbox'?el.checked:el.value);prefs.crosshair[key]=v;
+     const out=$('#'+id+'-val');if(out)out.textContent=v;
+     save();
+     /* applyCrosshair() repaints the preview itself — the separate call below was a no-op
+        because drawCrosshairPreview read prefs before the field was written */
+     applyCrosshair();
+     drawCrosshairPreview();
+     const lv=$('#ch-preview-label');if(lv)lv.textContent=crosshairStyle().style.toUpperCase()};
    if(el.type==='checkbox')el.checked=!!c[key];else el.value=c[key];
    const out=$('#'+id+'-val');if(out)out.textContent=c[key];
  };
@@ -1249,7 +1264,7 @@ function renderUpgrade(){
   picker.onchange=()=>{upgradePick=items.find(i=>i.uid===picker.value)||null;upgradeTargetId=null;renderUpgrade()}
  }
  owned.className='upgrade-owned';
- if(upgradePick)owned.innerHTML='<img src="'+upgradePick.skin.url+'" alt=""><span>'+upgradePick.skin.name+'</span><small style="color:'+upgradePick.rar.color+';font-size:8px">'+upgradePick.rar.name+' · '+upgradePick.wear.name+' · Float '+(typeof upgradePick.float==='number'?upgradePick.float.toFixed(4):'—')+'</small>';
+ if(upgradePick)owned.innerHTML='<img class="upgrade-thumb" src="'+upgradePick.skin.url+'" alt="" onerror="this.style.display=\'none\'"><span>'+upgradePick.skin.name+'</span><small style="color:'+upgradePick.rar.color+';font-size:8px">'+upgradePick.rar.name+' · '+upgradePick.wear.name+' · Float '+(typeof upgradePick.float==='number'?upgradePick.float.toFixed(4):'—')+'</small>';
  else owned.innerHTML='<span style="color:#7c857c">Инвентарь пуст · открой кейс</span>';
  const {next,pool}=upgradeCandidates();
  if(targetPicker){
@@ -1812,10 +1827,22 @@ function inspStageFrame(){
  const now=performance.now();
  if(inspStage.rotY==null)inspStage.rotY=0;
  if(inspStage.rotX==null)inspStage.rotX=0;
- /* no auto-spin: the model stands still and follows the user's drag */
+ if(inspStage.idleSpin==null)inspStage.idleSpin=0;
+ /* drag to turn the item; after 3 s without touch it eases back to level and
+    starts a slow horizontal spin */
+ const idle=now-(inspStage.lastDrag||0);
+ const spinning=idle>3000&&!previewDrag;
+ if(spinning){
+   inspStage.idleSpin+=0.0060;                 /* slow, constant */
+   inspStage.rotY+= (inspStage.rotY>0?Math.min(0.0060,inspStage.rotY):Math.max(-0.0060,inspStage.rotY));
+   inspStage.rotX+= (inspStage.rotX>0?Math.min(0.0060,inspStage.rotX):Math.max(-0.0060,inspStage.rotX));
+ }else{
+   inspStage.idleSpin=0;
+ }
  wrap.rotation.set(0,0,0);
  wrap.rotation.order='YXZ';
- wrap.rotation.y=inspStage.rotY;wrap.rotation.x=inspStage.rotX;
+ wrap.rotation.y=inspStage.rotY+(spinning?inspStage.idleSpin:0);
+ wrap.rotation.x=inspStage.rotX;
  wrap.position.set(0,.42,0);
  if(inspStage.glow)inspStage.glow.intensity=1.1+Math.sin(t*2.4)*.35;
  inspStage.renderer.render(inspStage.scene,inspStage.camera);
@@ -1965,15 +1992,17 @@ function damagePlayer(amount){if(state!=='playing'||player.health<=0)return;cons
 function respawnPlayer(){const m=maps[match.map],spawn=match.side==='blue'?m.spawnA[0]:m.spawnB[0];player.health=100;player.armor=50;player.pos.set(spawn[0]+(Math.random()-.5)*3,1.65,spawn[1]+(Math.random()-.5)*3);player.velY=0;camera.position.copy(player.pos);updateHud();showMessage('ВОЗРОЖДЕНИЕ','',950)}
 function reload(){if(state!=='playing'||!player||player.health<=0||player.reloading||actionType==='inspect')return;const i=player.slot,cfg=equippedWeapon(i);if(cfg.knife)return;if(player.ammo[i]>=cfg.mag||player.reserve[i]<=0){toast(player.reserve[i]<=0?'НЕТ ЗАПАСА':'МАГАЗИН ПОЛОН');return}player.reloading=true;player.reloadAt=elapsed+cfg.reload;actionType='reload';actionProgress=elapsed;playWeaponClip('reload');playSound(cfg.reloadSound||sounds.reload,true);toast('ПЕРЕЗАРЯДКА')}
 function addBulletHole(hit){if(!hit?.object?.isMesh||!hit.face)return;const target=hit.object;target.updateWorldMatrix(true,false);const normal=hit.face.normal.clone().applyMatrix3(new THREE.Matrix3().getNormalMatrix(target.matrixWorld)).normalize();const worldPosition=hit.point.clone().addScaledVector(normal,.003);const worldRotation=new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,0,1),normal).multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),Math.random()*Math.PI*2));const decal=new THREE.Mesh(new THREE.PlaneGeometry(.34,.191),new THREE.MeshBasicMaterial({map:bulletHoleTexture,transparent:true,alphaTest:.015,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide,toneMapped:false}));decal.position.copy(target.worldToLocal(worldPosition));decal.quaternion.copy(target.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(worldRotation));decal.userData.bulletDecal=true;decal.renderOrder=2;target.add(decal);bulletDecals.push(decal);if(bulletDecals.length>120){const oldest=bulletDecals.shift();oldest.parent?.remove(oldest);oldest.geometry.dispose();oldest.material.dispose()}}
-const inspectView={yaw:0,pitch:0,drag:false,x:0,y:0};
+const inspectView={yaw:0,pitch:0,drag:false,x:0,y:0,lastDrag:0,idleSpin:0};
 function inspectDragStart(e){
   if(actionType!=='inspect')return;
   inspectView.drag=true;inspectView.x=e.clientX;inspectView.y=e.clientY;
+  inspectView.lastDrag=performance.now();
 }
 function inspectDragMove(e){
   if(!inspectView.drag||actionType!=='inspect')return;
   const dx=(e.clientX-inspectView.x),dy=(e.clientY-inspectView.y);
   inspectView.x=e.clientX;inspectView.y=e.clientY;
+  inspectView.lastDrag=performance.now();inspectView.idleSpin=0;
   inspectView.yaw=THREE.MathUtils.clamp(inspectView.yaw+dx*.010,-2.4,2.4);
   inspectView.pitch=THREE.MathUtils.clamp(inspectView.pitch+dy*.008,-1.0,1.0);
 }
@@ -2002,12 +2031,42 @@ function animateWeapon(dt){if(!weaponView||!player)return;const cfg=equippedWeap
    Nothing auto-spins any more — the old showcase spin is what threw the model out of frame. */
  const P=inspectProfile(cfg),dur=player.inspectDuration||P.dur;
  const t=THREE.MathUtils.clamp((elapsed-actionProgress)/dur,0,1);
+ const kn=cfg.knifeId||'';
  const intro=ease(Math.min(1,t/.14)),outro=1-ease(Math.min(1,Math.max(0,(t-.88)/.12))),hold=Math.min(intro,outro);
+ /* ---- unique knife choreography ------------------------------------- */
+ if(kn==='melee_karambit'){
+   /* the blade rides the finger ring: continuous orbit + wrist flip */
+   const a=t*Math.PI*2;
+   x+=.30*Math.sin(a)*hold; y+=.10*Math.cos(a)*hold-.02*hold; z+=.10*Math.sin(a*2)*hold;
+   ry+=Math.PI*2*t*hold; rz+=Math.sin(a)*.9*hold; rx-=.2*Math.cos(a)*hold;
+   y+=P.rise*hold; if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0} return;
+ }
+ if(kn==='melee_butterfly'){
+   /* butterfly tricks: three openings — flip, twirl, spin */
+   const ph=Math.min(1,t/0.92);
+   const seg=Math.floor(ph*3), loc=(ph*3)%1;
+   if(seg===0){ /* flip open: handle swings down, blade snaps out */
+     const e=ease(loc);ry+=Math.PI*.55*e*hold;rz-=.5*e*hold;rx+=Math.PI*.35*e*hold;y-=.05*e*hold}
+   else if(seg===1){ /* twirl between fingers */
+     const e=ease(loc);ry+=Math.PI*.55+Math.PI*2*e;rz+=Math.sin(loc*Math.PI)*.8;rx-=Math.sin(loc*Math.PI)*.5}
+   else { /* close and flip back */
+     const e=ease(loc);ry+=Math.PI*.55+Math.PI*2+Math.PI*.45*(1-e);rz+=Math.sin(loc*Math.PI)*.35;rx-=.15*Math.sin(loc*Math.PI)}
+   y+=P.rise*hold; if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0} return;
+ }
+ /* ---- end unique knife choreography -------------------------------- */
  x+=P.swing[0]*hold; y+=P.swing[1]*hold; z+=P.swing[2]*hold;
  y+=P.rise*hold;
- /* the user's drag, applied around the item's own centre — no auto rotation */
- ry+=inspectView.yaw*hold; rx+=inspectView.pitch*hold;
- if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0}}
+ /* the user's drag, applied around the item's own centre. After 3 s untouched
+    the item eases back to level and starts a slow horizontal spin. */
+ const idleFor=performance.now()-(inspectView.lastDrag||0);
+ if(!inspectView.drag&&idleFor>3000){
+   inspectView.idleSpin+=.0055;
+   const k=Math.min(1,(idleFor-3000)/900);       /* 0→1 eases the return to level */
+   inspectView.yaw+=-inspectView.yaw*.06*k;
+   inspectView.pitch+=-inspectView.pitch*.06*k;
+ }else inspectView.idleSpin=0;
+ ry+=(inspectView.yaw+inspectView.idleSpin)*hold; rx+=inspectView.pitch*hold;
+ if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0;inspectView.idleSpin=0}}
   if(weaponDecor?.fire>0){z-=.035*(weaponDecor.fire/.11);weaponDecor.fire=Math.max(0,weaponDecor.fire-dt)}
 if(weaponDecor?.hands){const H=weaponDecor.hands,L=H.left,R=H.right;L.position.copy(L.userData.base);R.position.copy(R.userData.base);L.rotation.copy(L.userData.rot);R.rotation.copy(R.userData.rot);
 const hb=Math.sin(elapsed*7)*.006*moveBlend;L.position.y+=hb;R.position.y+=hb;
@@ -2169,4 +2228,25 @@ function updateStick(e){const r=stick.getBoundingClientRect(),cx=r.left+r.width/
 stick.addEventListener('pointerdown',e=>{if(state!=='playing')return;e.preventDefault();stickPointer=e.pointerId;stick.setPointerCapture(e.pointerId);updateStick(e)});stick.addEventListener('pointermove',e=>{if(e.pointerId===stickPointer)updateStick(e)});function releaseStick(e){if(e.pointerId!==stickPointer)return;stickPointer=null;touchMove={x:0,y:0};stickKnob.style.transform='translate(-50%,-50%)'}stick.addEventListener('pointerup',releaseStick);stick.addEventListener('pointercancel',releaseStick);
 canvas.addEventListener('pointerdown',e=>{if(!touchDevice||e.pointerType!=='touch'||state!=='playing')return;touchLook={id:e.pointerId,x:e.clientX,y:e.clientY};canvas.setPointerCapture?.(e.pointerId);e.preventDefault()});canvas.addEventListener('pointermove',e=>{if(!touchLook||touchLook.id!==e.pointerId||state!=='playing')return;const dx=e.clientX-touchLook.x,dy=e.clientY-touchLook.y;lookYaw-=dx*.0042*prefs.sensitivity;lookPitch=THREE.MathUtils.clamp(lookPitch-dy*.0042*prefs.sensitivity*(prefs.invert?-1:1),-1.42,1.42);touchLook.x=e.clientX;touchLook.y=e.clientY});canvas.addEventListener('pointerup',e=>{if(touchLook?.id===e.pointerId)touchLook=null});canvas.addEventListener('pointercancel',e=>{if(touchLook?.id===e.pointerId)touchLook=null});
 for(const button of $$('.touch-action')){const action=button.dataset.touch;if(action==='fire'){button.addEventListener('pointerdown',e=>{if(state!=='playing')return;e.preventDefault();mouseDown=true;if(player)player.triggerConsumed=false;fireWeapon()});for(const type of ['pointerup','pointercancel','pointerleave'])button.addEventListener(type,()=>{mouseDown=false;if(player)player.triggerConsumed=false});continue}if(action==='aim'){button.addEventListener('click',e=>{if(state==='playing'){e.preventDefault();setAim(!aim)}});continue}button.addEventListener('click',()=>{if(state!=='playing')return;if(action==='jump'){jumpTouch=true;sprintTouch=false}else if(action==='reload')reload();else if(action==='swap')switchWeapon((player.slot+1)%6);else if(action==='use')interact();else if(action==='grenade')useGrenade();else if(action==='buy')openBuyMenu()})}
-setupMenu();renderCrosshairControls();setupMinigames();setScene();preloadAudio();document.addEventListener('pointerdown',unlockAudio,{capture:true});document.addEventListener('keydown',unlockAudio,{capture:true});startMenuMusic();render();
+
+/* ---- boot: every setup step is isolated so one failure cannot kill the rest ---- */
+function bootUI(){
+  try{setupMenu()}catch(e){console.error('boot step failed: setupMenu',e)}
+  try{setupViewmodel()}catch(e){console.error('boot step failed: setupViewmodel',e)}
+  try{renderCrosshairControls()}catch(e){console.error('boot step failed: renderCrosshairControls',e)}
+  try{applyCrosshair()}catch(e){console.error('boot step failed: applyCrosshair',e)}
+  try{setupMinigames()}catch(e){console.error('boot step failed:',e)}
+  try{setScene()}catch(e){console.error('boot step failed:',e)}
+  try{preloadAudio()}catch(e){console.error('boot step failed:',e)}
+  try{document.addEventListener('pointerdown',unlockAudio,{capture:true})}catch(e){console.error('boot step failed:',e)}
+  try{document.addEventListener('keydown',unlockAudio,{capture:true})}catch(e){console.error('boot step failed:',e)}
+  try{startMenuMusic()}catch(e){console.error('boot step failed:',e)}
+  /* render() is a self-scheduling loop: it must start LAST and must not be
+     called synchronously here, or the module body never finishes booting */
+  setTimeout(()=>{try{render()}catch(e){console.error('boot step failed:',e)}},0);
+}
+
+window.__modEnd=1;
+window.__bootDbg=()=>({ch:!!document.querySelector('#ch-size')?.oninput,style:typeof crosshairStyle});
+
+bootUI();
