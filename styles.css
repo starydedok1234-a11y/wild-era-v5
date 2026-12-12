@@ -855,3 +855,55 @@ body.touch-mode #touch-controls{display:block}
    the menu kept painting over the match (the HUD was there all along) */
 #menu.hidden{display:none!important}
 #hud.hidden{display:none!important}
+
+/* ==================== MENU READABILITY (final) ====================
+   The screenshots show raw UA default widgets and black-on-black text: the
+   design tokens for inputs/buttons in the menu were never applied, and the
+   menu background got too dark. Everything below is scoped to the menu. */
+#menu{background:linear-gradient(100deg,rgba(9,13,10,.97) 0%,rgba(11,16,12,.92) 38%,rgba(10,14,11,.55) 72%,rgba(8,11,9,.35) 100%)!important}
+
+/* form controls */
+#menu select,#menu input[type=text],#menu input[type=number],#menu input[type=search],#menu input:not([type]){
+  -webkit-appearance:none;appearance:none;
+  background:#151c17!important;color:#e6efdc!important;
+  border:1px solid #3d4a3c!important;border-radius:8px!important;
+  padding:8px 30px 8px 11px!important;
+  font:600 12px/1.25 Inter,Arial,sans-serif!important;
+  letter-spacing:.02em;min-height:36px;
+  background-image:linear-gradient(45deg,transparent 50%,#8fa97f 50%),linear-gradient(135deg,#8fa97f 50%,transparent 50%)!important;
+  background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px!important;
+  background-size:5px 5px,5px 5px!important;background-repeat:no-repeat!important;
+}
+#menu select:focus,#menu input:focus{outline:none;border-color:#c6f06b!important;box-shadow:0 0 0 2px #c6f06b33}
+#menu option{background:#151c17;color:#e6efdc}
+
+/* buttons */
+#menu button{background:#1a231c!important;color:#dbe6d2!important;
+  border:1px solid #3d4a3c!important;border-radius:8px!important;
+  padding:9px 16px!important;font:700 11px/1.2 Inter,Arial,sans-serif!important;
+  letter-spacing:.08em;text-transform:uppercase;cursor:pointer;
+  transition:background .15s,border-color .15s,color .15s}
+#menu button:hover{background:#26311f!important;border-color:#7f9a63!important;color:#f0f7e8!important}
+#menu button.primary,#menu .primary{background:#c6f06b!important;color:#10150e!important;border-color:#c6f06b!important}
+#menu button.primary:hover{background:#d6ff7d!important}
+
+/* headings and labels that were sitting on pure black */
+#menu .section-label,#menu .upgrade-picker-label,#menu label,#menu small{
+  color:#a9bb9c!important;font:700 10px/1.4 Inter,Arial,sans-serif!important;letter-spacing:.14em}
+#menu .upgrade-picker-label{display:flex;flex-direction:column;gap:6px;margin:0 0 10px}
+#menu .upgrade-picker-label select{letter-spacing:0;text-transform:none}
+#menu p,#menu .subtle,#menu .shop-note{color:#b9c6ae!important}
+#menu .section-label{color:#c6f06b!important;letter-spacing:.2em;margin:0 0 10px}
+
+/* tabs on top */
+#menu .topnav .nav-item{background:transparent!important;border:0!important;border-bottom:2px solid transparent!important;
+  border-radius:0!important;color:#8d9a88!important;padding:10px 12px!important}
+#menu .topnav .nav-item.active,#menu .topnav .nav-item:hover{color:#eef4e8!important;border-bottom-color:#c6f06b!important;background:transparent!important}
+
+/* arsenal list rows: the light grey blocks with black text */
+#menu .weapon-choice,#menu .skin-card,#menu .inventory-card,#menu .buy-item,#menu .arsenal-slot{
+  background:#141b16!important;border:1px solid #2f3a30!important;border-radius:9px!important;color:#dfe8d7!important}
+#menu .weapon-choice:hover,#menu .skin-card:hover,#menu .buy-item:hover{background:#1e2820!important;border-color:#5f7a4a!important}
+#menu .weapon-choice b,#menu .weapon-choice span,#menu .skin-card span{color:#e6efdc!important}
+#menu .weapon-choice small,#menu .skin-card small{color:#8fa387!important}
+#menu .arsenal-slot{border-style:dashed!important;border-color:#3d4a3c!important}
