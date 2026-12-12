@@ -776,15 +776,53 @@ function attachRealArms(holder,cfg){
       if(n.name==='knife'||n.name==='pistol'||n.name==='sculpt')n.visible=false;
       if(n.isMesh&&!n.isSkinnedMesh)n.visible=false;
     });
+    /* never rely on the source material: the rig was invisible in the game */
+    root.traverse(n=>{
+      if(!n.isSkinnedMesh)return;
+      const mats=Array.isArray(n.material)?n.material:[n.material];
+      for(const m of mats){
+        if(!m)continue;
+        m.side=THREE.DoubleSide; m.transparent=false; m.opacity=1;
+        m.depthTest=true; m.depthWrite=true; m.alphaTest=0;
+        m.color=m.color||new THREE.Color(0xffffff); m.color.setRGB(1,1,1);
+        m.roughness=.86; m.metalness=.03; m.toneMapped=false;
+        m.needsUpdate=true;
+      }
+    });
     const holder2=new THREE.Group();
-    const k=1.0/A.h;                       /* normalise to ~1 unit, then the offset scales it */
-    /* arms.fbx is authored in Blender units with the hands near the origin;
-       normalise by its own height and push it under the weapon */
-    const sc=(cfg&&cfg.knife)?1.15:1.05;
-    root.scale.setScalar(k*sc);
-    root.position.set(0,(cfg&&cfg.knife)?-0.42:-0.34,0.06);
+    /* arms.fbx is authored at ~131 Blender units tall. Normalising by its own
+       height made the rig the size of a fingernail, so scale from the model's
+       actual bounding box instead and push it forward under the gun. */
+    /* The FBX rig is ~131 units tall and its SkinnedMesh carries its own 100x
+       scale, so sizing by the mesh bounding box came out at 0.0087 — the rig was
+       literally a centimetre tall. Size by the SKELETON instead. */
+    let sc=0.012;
+    try{
+      const bonesBox=new THREE.Box3();
+      root.updateWorldMatrix(true,true);
+      root.traverse(n=>{if(n.isBone)bonesBox.expandByPoint(n.getWorldPosition(new THREE.Vector3()))});
+      const bh=bonesBox.max.y-bonesBox.min.y;
+      if(bh>1e-4)sc=((cfg&&cfg.knife)?0.34:0.40)/bh;
+    }catch(e){}
+    root.scale.setScalar(sc);
+    root.position.set(0,(cfg&&cfg.knife)?-0.30:-0.26,-0.06);
     root.rotation.set(0,Math.PI,0);
-    window.__armsDbg={h:+A.h.toFixed(3),sc:+(k*sc).toFixed(4)};
+    window.__armsDbg={h:+A.h.toFixed(3),sc:sc};
+    /* the gun is drawn by createWeaponView at offset [x,y,z]; the rig has to be
+       placed there too, or the arms end up behind the camera. */
+    try{
+      window.__armsBox={ok:1};
+    }catch(e){window.__armsBox={err:String(e&&e.message)}}
+    try{
+      /* the gun sits at cfg.offset in the viewmodel; the rig goes just behind
+         and below it so both hands land on the weapon, not in front of the lens */
+      /* the holder is placed in CAMERA space: just under and in front of the
+         lens, where the gun is held. root keeps only its own skeleton offset. */
+      holder2.position.set(0.13,-0.26,-0.46);
+      holder2.scale.setScalar(2.2);
+      holder2.rotation.set(0,0,0);
+      root.position.set(0,0,0);
+    }catch(e){}
     holder2.add(root);holder.add(holder2);
     const bones=armsBoneIndex(root);
     weaponDecor.hands={root:holder2,real:root,bones,left:bones.L.hand,right:bones.R.hand,
@@ -822,6 +860,8 @@ function animateRealArms(dt,cfg){
   const twoHand=!cfg.knife;
   armsCurl(B,'L',twoHand?.5:.12);
   /* left hand leaves the frame during a knife inspect (right hand only) */
+  /* the arm rig must stay in the frame while playing */
+  if(H.root){H.root.visible=(state==='playing'&&actionType!=='inspect')}
   const knifeInspecting=cfg.knife&&actionType==='inspect';
   if(B.L.hand){
     const target=knifeInspecting?1:0;
@@ -832,6 +872,25 @@ function animateRealArms(dt,cfg){
     if(B.L.arm&&B.L.arm.userData.bz===undefined)B.L.arm.userData.bz=B.L.arm.rotation.z;
   }
   if(B.R.hand){B.R.hand.rotation.z=H.rBase.z+Math.sin(t*1.9)*.02}
+  /* FIX: several clones of one FBX share the same Skeleton object, so the last
+     copy's bones moved the first copy's skin — that is why the rig vanished.
+     A SkinnedMesh must own its own skeleton after cloning. */
+  if(!H.skeletonFixed){
+    H.skeletonFixed=1;
+    H.real.traverse(n=>{
+      if(!n.isSkinnedMesh||!n.skeleton)return;
+      try{
+        const old=n.skeleton;
+        const bones=old.bones.map(b=>{
+          let found=null;
+          H.real.traverse(o=>{if(!found&&o.isBone&&o.name===b.name)found=o});
+          return found||b;
+        });
+        n.skeleton=new THREE.Skeleton(bones,old.boneInverses);
+        n.bind(n.skeleton,new THREE.Matrix4());
+      }catch(e){}
+    });
+  }
 }
 
 function createWeaponView(){if(!player||!camera)return;clearWeaponView();const offsetGroup=new THREE.Group();camera.add(offsetGroup);const group=new THREE.Group();offsetGroup.add(group);weaponView=group;vmOffset=offsetGroup;applyViewmodelOffsets();const cfg=equippedWeapon();const kView=(cfg&&cfg.knife)?(KNIFE_VIEW[activeKnife().id]||KNIFE_VIEW.melee_knife):null;
@@ -2015,7 +2074,15 @@ function bindInspectDrag(){
   document.addEventListener('pointerup',inspectDragEnd);
   document.addEventListener('pointercancel',inspectDragEnd);
 }
-function inspectWeapon(){if(state!=='playing'||player.reloading||actionType==='inspect')return;const c=equippedWeapon();actionType='inspect';actionProgress=elapsed;player.inspectDuration=inspectProfile(c).dur;playWeaponClip('inspect');}
+function inspectWeapon(){
+  if(state!=='playing'||player.reloading||actionType==='inspect')return;
+  const c=equippedWeapon();
+  /* the inspect transform is applied to a throwaway wrapper, so the gun always
+     ends up framed in front of the camera instead of leaving the screen */
+  inspectView.yaw=0;inspectView.pitch=0;inspectView.idleSpin=0;inspectView.lastDrag=0;
+  actionType='inspect';actionProgress=elapsed;player.inspectDuration=inspectProfile(c).dur;
+  playWeaponClip('inspect');
+}
 function setAim(on){const w=equippedWeapon();aim=!!on&&(['SNIPER'].includes(w.hud)||['rif_aug','rif_sg556'].includes(w.id));if(player)player.aim=aim;camera.fov=aim?24:76;camera.updateProjectionMatrix();$('#scope-overlay')?.classList.toggle('active',aim);if($('#scope-overlay'))$('#scope-overlay').dataset.weapon=w.id;$('#scope-overlay')?.classList.toggle('optic-scope',['rif_aug','rif_sg556'].includes(w.id));$('#crosshair').classList.toggle('hidden',aim);if(weaponView){weaponView.visible=!aim;if(!aim)weaponView.position.set(0,0,0)}}
 function switchWeapon(slot){if(aim)setAim(false);if(state!=='playing'||slot<0||slot>5||slot===player.slot)return;player.reloading=false;player.pendingShot=0;player.fanFire=false;actionType='draw';actionProgress=elapsed;player.slot=slot;createWeaponView();updateHud();}
 function completeReload(){const i=player.slot,cfg=equippedWeapon(i);if(player.shellReload){player.shellReload=false;if(player.reserve[i]>0&&player.ammo[i]<cfg.mag){player.ammo[i]++;player.reserve[i]--}player.reloading=false;actionType='';updateHud();return}const need=cfg.mag-player.ammo[i],take=Math.min(need,player.reserve[i]);player.ammo[i]+=take;player.reserve[i]-=take;player.reloading=false;actionType='';toast('ГОТОВО')}
@@ -2025,49 +2092,56 @@ function animateWeapon(dt){if(!weaponView||!player)return;const cfg=equippedWeap
   if(crouchPose){y-=.07;z+=.03;rx=-.1;rz+=.08}if(player.pos.y>1.72){y-=.045;z+=.035;rx-=.035}
   if(actionType==='melee'){const t=THREE.MathUtils.clamp((elapsed-actionProgress)/.34,0,1),s=Math.sin(t*Math.PI);x-=.05*s;z-=.12*s;ry+=.4*s;rz+=.95*s;rx-=.28*s;if(t>=1)actionType=''}
   if(actionType==='draw'){const deagle=cfg.id==='pist_deagle',dur=deagle?.66:.34,t=THREE.MathUtils.clamp((elapsed-actionProgress)/dur,0,1),v=1-ease(t);y-=.23*v;z+=.18*v;rz+=.48*v;if(deagle){const sp=ease(t);ry+=Math.PI*2*sp;rz+=Math.sin(t*Math.PI)*.55;rx-=.3*Math.sin(t*Math.PI);y-=.05*Math.sin(t*Math.PI)}if(t>=1)actionType=''}
-  if(actionType==='reload'){const t=THREE.MathUtils.clamp((elapsed-actionProgress)/cfg.reload,0,1),lift=t<.18?ease(t/.18):t>.82?1-ease((t-.82)/.18):1,roll=cfg.hud==='PISTOL'?.62:cfg.hud==='SNIPER'?.28:cfg.hud==='SHOTGUN'?.55:.52;y+=.045*lift;z+=.075*lift;x+=.045*lift;rz-=roll*lift*.75;rx-=.15*lift;ry+=.12*lift;
-  if(cfg.hud==='RIFLE'){ry+=.2*lift;const bolt=t>.7&&t<.92?Math.sin((t-.7)/.22*Math.PI):0;rx+=bolt*.15;y-=bolt*.04}else if(cfg.hud==='SHOTGUN'){rx-=.11*lift}}
-  if(actionType==='inspect'){/* the item is HELD in front of the camera: level, and the user turns it.
-   Nothing auto-spins any more — the old showcase spin is what threw the model out of frame. */
- const P=inspectProfile(cfg),dur=player.inspectDuration||P.dur;
- const t=THREE.MathUtils.clamp((elapsed-actionProgress)/dur,0,1);
- const kn=cfg.knifeId||'';
- const intro=ease(Math.min(1,t/.14)),outro=1-ease(Math.min(1,Math.max(0,(t-.88)/.12))),hold=Math.min(intro,outro);
- /* ---- unique knife choreography ------------------------------------- */
- if(kn==='melee_karambit'){
-   /* the blade rides the finger ring: continuous orbit + wrist flip */
-   const a=t*Math.PI*2;
-   x+=.30*Math.sin(a)*hold; y+=.10*Math.cos(a)*hold-.02*hold; z+=.10*Math.sin(a*2)*hold;
-   ry+=Math.PI*2*t*hold; rz+=Math.sin(a)*.9*hold; rx-=.2*Math.cos(a)*hold;
-   y+=P.rise*hold; if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0} return;
- }
- if(kn==='melee_butterfly'){
-   /* butterfly tricks: three openings — flip, twirl, spin */
-   const ph=Math.min(1,t/0.92);
-   const seg=Math.floor(ph*3), loc=(ph*3)%1;
-   if(seg===0){ /* flip open: handle swings down, blade snaps out */
-     const e=ease(loc);ry+=Math.PI*.55*e*hold;rz-=.5*e*hold;rx+=Math.PI*.35*e*hold;y-=.05*e*hold}
-   else if(seg===1){ /* twirl between fingers */
-     const e=ease(loc);ry+=Math.PI*.55+Math.PI*2*e;rz+=Math.sin(loc*Math.PI)*.8;rx-=Math.sin(loc*Math.PI)*.5}
-   else { /* close and flip back */
-     const e=ease(loc);ry+=Math.PI*.55+Math.PI*2+Math.PI*.45*(1-e);rz+=Math.sin(loc*Math.PI)*.35;rx-=.15*Math.sin(loc*Math.PI)}
-   y+=P.rise*hold; if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0} return;
- }
- /* ---- end unique knife choreography -------------------------------- */
- x+=P.swing[0]*hold; y+=P.swing[1]*hold; z+=P.swing[2]*hold;
- y+=P.rise*hold;
- /* the user's drag, applied around the item's own centre. After 3 s untouched
-    the item eases back to level and starts a slow horizontal spin. */
- const idleFor=performance.now()-(inspectView.lastDrag||0);
- if(!inspectView.drag&&idleFor>3000){
-   inspectView.idleSpin+=.0055;
-   const k=Math.min(1,(idleFor-3000)/900);       /* 0→1 eases the return to level */
-   inspectView.yaw+=-inspectView.yaw*.06*k;
-   inspectView.pitch+=-inspectView.pitch*.06*k;
- }else inspectView.idleSpin=0;
- ry+=(inspectView.yaw+inspectView.idleSpin)*hold; rx+=inspectView.pitch*hold;
- if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0;inspectView.idleSpin=0}}
-  if(weaponDecor?.fire>0){z-=.035*(weaponDecor.fire/.11);weaponDecor.fire=Math.max(0,weaponDecor.fire-dt)}
+  if(actionType==='reload'){/* reload raises the gun into frame and tilts it — never drops it */
+   const t=THREE.MathUtils.clamp((elapsed-actionProgress)/cfg.reload,0,1),
+     lift=t<.16?ease(t/.16):t>.84?1-ease((t-.84)/.16):1,
+     roll=cfg.hud==='PISTOL'?.34:cfg.hud==='SNIPER'?.2:cfg.hud==='SHOTGUN'?.4:.3;
+   y+=.20*lift; z+=.05*lift; x-=.02*lift; rz+=roll*lift; rx+=.16*lift; ry-=.14*lift;
+   if(cfg.hud==='RIFLE'){const bolt=t>.7&&t<.92?Math.sin((t-.7)/.22*Math.PI):0;rx+=bolt*.15;y+=bolt*.03}
+   else if(cfg.hud==='SHOTGUN'){rx+=.1*lift}}
+  if(actionType==='inspect'){
+   /* The item is lifted out of the hands and framed in front of the camera:
+      its own held transform is cancelled, then it is placed centre-screen and
+      spun about its own centre, so nothing ever leaves the view. */
+   const P=inspectProfile(cfg),dur=player.inspectDuration||P.dur;
+   const t=THREE.MathUtils.clamp((elapsed-actionProgress)/dur,0,1);
+   const kn=cfg.knifeId||'';
+   const intro=ease(Math.min(1,t/.12)),outro=1-ease(Math.min(1,Math.max(0,(t-.88)/.12)));
+   const hold=Math.min(intro,outro);
+   /* cancel the held pose (this is what used to push the model off-screen) */
+   x=0; y=0; z=0; rx=0; ry=0; rz=0;
+   /* drag, then the 3 s idle auto-spin */
+   const idleFor=performance.now()-(inspectView.lastDrag||0);
+   if(!inspectView.drag&&idleFor>3000){
+     inspectView.idleSpin+=.0055;
+     const k=Math.min(1,(idleFor-3000)/900);
+     inspectView.yaw+=-inspectView.yaw*.06*k;
+     inspectView.pitch+=-inspectView.pitch*.06*k;
+   }else if(inspectView.drag)inspectView.idleSpin=0;
+   let spinY=inspectView.yaw+inspectView.idleSpin, spinX=inspectView.pitch, spinZ=0;
+   if(kn==='melee_karambit'){
+     /* blade orbits the finger ring: full turn + wrist roll */
+     const a=t*Math.PI*2;
+     spinY+=Math.PI*2*t; spinZ+=Math.sin(a)*.85; spinX+=Math.cos(a)*.35;
+   }else if(kn==='melee_butterfly'){
+     /* three tricks: open-flip, finger twirl, close-flip */
+     const ph=Math.min(1,t/.94),seg=Math.floor(ph*3),loc=(ph*3)%1,e=ease(loc);
+     if(seg===0){spinZ-=.45*e;spinX+=Math.PI*.30*e;spinY+=Math.PI*.45*e}
+     else if(seg===1){spinY+=Math.PI*.45+Math.PI*2*e;spinZ+=Math.sin(loc*Math.PI)*.7;spinX-=Math.sin(loc*Math.PI)*.4}
+     else{spinY+=Math.PI*.45+Math.PI*2+Math.PI*.4*(1-e);spinZ+=Math.sin(loc*Math.PI)*.3}
+   }else{
+     /* knives and guns: one slow turn, guns stand upright */
+     spinY+=P.spin[1]*t; spinZ+=P.roll*.55*Math.sin(t*Math.PI);
+   }
+   /* centre-screen framing, scaled by how big the weapon is */
+   const big=(cfg.hud==='SNIPER'||cfg.hud==='HEAVY');
+   y+=.06+.10*hold;
+   z-=(big?.72:.60)+(1-hold)*.16;
+   x-=.02;
+   ry+=spinY*hold; rx+=spinX*hold; rz+=spinZ*hold;
+   if(t>=1){actionType='';inspectView.yaw=0;inspectView.pitch=0;inspectView.idleSpin=0}
+  }
+if(weaponDecor?.fire>0){z-=.035*(weaponDecor.fire/.11);weaponDecor.fire=Math.max(0,weaponDecor.fire-dt)}
 if(weaponDecor?.hands){const H=weaponDecor.hands,L=H.left,R=H.right;L.position.copy(L.userData.base);R.position.copy(R.userData.base);L.rotation.copy(L.userData.rot);R.rotation.copy(R.userData.rot);
 const hb=Math.sin(elapsed*7)*.006*moveBlend;L.position.y+=hb;R.position.y+=hb;
 if(actionType==='reload'){const ht=THREE.MathUtils.clamp((elapsed-actionProgress)/Math.max(.3,cfg.reload),0,1),cl=cfg.hud==='PISTOL'?'pistol':cfg.hud==='SMG'?'smg':cfg.hud==='SHOTGUN'?'shotgun':'rifle';
@@ -2077,7 +2151,12 @@ if(actionType==='reload'){const ht=THREE.MathUtils.clamp((elapsed-actionProgress
  else{const grab=ht<.22?ease(ht/.22):ht<.5?1:1-ease((ht-.5)/.2);L.position.y-=grab*.13;L.position.z+=grab*.05;L.position.x+=grab*.03;L.rotation.x-=grab*.35;const swap=ht>.34&&ht<.66?Math.sin((ht-.34)/.32*Math.PI):0;L.position.y-=swap*.07;const rack=ht>.74&&ht<.94?Math.sin((ht-.74)/.2*Math.PI):0;if(rack){R.position.z+=rack*.075;R.position.y+=rack*.006;R.rotation.x-=rack*.28}}}}
 const kk=kickFor(cfg),kd=Math.exp(-dt*kk.recover);vmKick.up*=kd;vmKick.back*=kd;vmKick.side*=kd;rx+=THREE.MathUtils.degToRad(vmKick.up);z+=vmKick.back*.9;x+=vmKick.side*.008;rz+=vmKick.side*.55;
 if(player?.pendingShot){const hp=THREE.MathUtils.clamp(1-(player.pendingShot-elapsed)/.32,0,1),w=Math.sin(hp*Math.PI);rx-=THREE.MathUtils.degToRad(6)*w;rz-=THREE.MathUtils.degToRad(11)*w;y-=.012*w}
-if(weaponDecor&&weaponDecor.hands&&weaponDecor.hands.root){weaponDecor.hands.root.position.set(0,0,0);weaponDecor.hands.root.rotation.set(0,0,0)}
+/* Arms placement is done once in attachRealArms(). The rig is a plain child of
+   the viewmodel group, so it inherits the gun's animation with no extra maths.
+   It is hidden only while an item is being inspected. */
+if(weaponDecor&&weaponDecor.hands&&weaponDecor.hands.root){
+  weaponDecor.hands.root.visible=(actionType!=='inspect');
+}
 animateRealArms(dt,cfg);
 if(weaponDecor?.guns&&actionType!=='draw'){for(const g of weaponDecor.guns){const gk=g.kick||0;g.mount.rotation.x=g.base+gk*THREE.MathUtils.degToRad(16);g.mount.position.z=g.baseZ+gk*.05;g.kick=Math.max(0,gk-dt*7)}}
 if(weaponDecor?.mag){const mg=weaponDecor.mag,mt=THREE.MathUtils.clamp((elapsed-actionProgress)/Math.max(.3,cfg.reload),0,1),on=actionType==='reload'&&cfg.hud!=='SHOTGUN'&&mt<.74;mg.visible=on;if(on){const out=mt<.34?ease(mt/.34):mt<.5?1:1-ease((mt-.5)/.24);mg.position.y=cfg.offset[1]-.145-out*.13;mg.rotation.z=out*.22}}
