@@ -905,7 +905,7 @@ const fallback=placeholder();fallback.name='fallback';fallback.visible=false;fal
  const mag2=mag.clone();mag2.material=magMat.clone();mag2.visible=false;group.add(mag2);weaponDecor.mag2=mag2}}
 const cfgKey=cfg.id,promise=loadModel(cfg)
 promise.then(source=>{if(state!=='playing'||weaponView!==group||equippedWeapon()?.id!==cfgKey)return;const object=source.scene.clone(true);object.traverse(n=>{if(n.isMesh){n.geometry=n.geometry.clone();n.castShadow=true;n.material=makeWeaponMaterial(n,cfg,prefs.skinsByWeapon?.[cfg.id]||null,n.material)}});const box3=new THREE.Box3().setFromObject(object),size=box3.getSize(new THREE.Vector3()),center=box3.getCenter(new THREE.Vector3());const max=Math.max(size.x,size.y,size.z)||1;object.scale.setScalar(cfgV.scale*1.10/max);object.position.sub(center.multiplyScalar(object.scale.x));object.rotation.set(...cfgV.rotation);object.position.x+=cfgV.offset[0];object.position.y+=cfgV.offset[1];object.position.z+=cfgV.offset[2];group.remove(fallback);fallback.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material)for(const m of Array.isArray(o.material)?o.material:[o.material])m.dispose()});group.add(object);weaponDecor.model=object;weaponDecor.baseY=cfg.offset[1];
-if(cfg.id==='pist_elite'){const mirror=new THREE.Group(),obj2=object.clone(true);obj2.traverse(n=>{if(n.isMesh){n.geometry=n.geometry.clone();for(const m of Array.isArray(n.material)?n.material:[n.material])m.side=THREE.DoubleSide}});mirror.scale.x=-1;mirror.add(obj2);group.add(mirror);weaponDecor.guns=[{mount:object,side:1,kick:0,base:object.rotation.x,baseZ:object.position.z,baseY:object.position.y,baseRZ:object.rotation.z},{mount:mirror,side:-1,kick:0,base:0,baseZ:0,baseY:0,baseRZ:0}]}
+if(cfg.id==='pist_elite'){const mirror=new THREE.Group(),obj2=object.clone(true);obj2.traverse(n=>{if(n.isMesh){n.geometry=n.geometry.clone();for(const m of Array.isArray(n.material)?n.material:[n.material])m.side=THREE.DoubleSide}});mirror.scale.x=-1;mirror.add(obj2);group.add(mirror);weaponDecor.guns=[{mount:object,side:1,kick:0,base:object.rotation.x,baseZ:object.position.z,baseY:object.position.y,baseX:object.position.x,baseRZ:object.rotation.z},{mount:mirror,side:-1,kick:0,base:0,baseZ:0,baseY:0,baseRZ:0}]}
 const viewSkin=activeSkinFor(cfg);if(viewSkin&&viewSkin.name==='Fire Rate')addFireWrap(group,object);if(source.animations.length){weaponDecor.mixer=new THREE.AnimationMixer(object);weaponDecor.actions=new Map(source.animations.map(clip=>[clip.name.toLowerCase(),weaponDecor.mixer.clipAction(clip)]));if(actionType==='reload')playWeaponClip('reload');else if(actionType==='inspect')playWeaponClip('inspect')}}).catch(()=>{if(weaponView===group)fallback.visible=true});
 const flash=new THREE.Mesh(new THREE.ConeGeometry(.07,.24,9),new THREE.MeshBasicMaterial({color:0xffd178,transparent:true,opacity:.9}));flash.rotation.x=-Math.PI/2;flash.position.set(cfg.offset[0],cfg.offset[1]+.01,cfg.offset[2]-.62);flash.visible=false;group.add(flash);weaponDecor.flash=flash;
 }
@@ -2028,6 +2028,7 @@ if(bot.target&&elapsed>=bot.nextShot&&bot.target===target&&target&&close&&elapse
 function meleeAttack(cfg,hammered){const now=elapsed;if(now-player.lastShot<cfg.rate)return;player.lastShot=now;player.triggerConsumed=true;actionType='melee';actionProgress=now;playSound(sounds.knifeSwoosh,false,1.03,.85);if(weaponDecor)weaponDecor.fire=.12;setTimeout(()=>{if(state!=='playing'||!player)return;const dir=new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion),origin=camera.position.clone();let best=null,bestD=cfg.range;for(const b of bots){if(b.dead||b.team===match.side)continue;const p=b.group.position,d=Math.hypot(p.x-origin.x,p.z-origin.z);if(d>bestD)continue;const to=new THREE.Vector3(p.x-origin.x,1.15-origin.y,p.z-origin.z).normalize();if(to.dot(dir)<.55)continue;best=b;bestD=d}if(best){best.hp-=cfg.damage;playSound(sounds.hit,true,1.05,.9);if(best.hp<=0)killBot(best,player,{weapon:'Knife',dir:dir.clone(),force:.95})}},150)}
 function fireWeapon(hammered){if(state!=='playing'||!player||player.health<=0||player.reloading)return;const i=player.slot,cfg=equippedWeapon(i),now=elapsed,wasAimed=aim,wasAirborne=player.pos.y>1.78;if(cfg.knife){meleeAttack(cfg,hammered);return}/* pistols can be held for automatic fire, with a deliberate gap between shots */
 if(!cfg.automatic&&player.triggerConsumed&&!hammered){
+  /* every pistol holds-to-fire like the CZ75-Auto (much easier on mobile) */
   const pistol=(cfg.hud==='PISTOL');
   if(!pistol)return;
   if(now-(player.autoNext||0)<0)return;
@@ -2159,7 +2160,7 @@ if(actionType==='reload'){const ht=THREE.MathUtils.clamp((elapsed-actionProgress
  else if(cl==='smg'){const out=ht<.34?ease(ht/.34):ht<.56?1:1-ease((ht-.56)/.44);L.position.y-=out*.12;L.position.z+=out*.03;R.position.z+=Math.sin(Math.min(1,ht)*Math.PI)*.02}
  else if(cl==='shotgun'){const pump=ht<.18?ease(ht/.18):ht<.48?1:1-ease((ht-.48)/.3);L.position.y-=pump*.15;L.position.z+=pump*.17;L.rotation.x-=pump*.45;const shell=ht>.6&&ht<.86?Math.sin((ht-.6)/.26*Math.PI):0;if(shell){L.position.y+=shell*.03;L.position.z-=shell*.05;L.rotation.x+=shell*.25;R.position.y-=shell*.01}}
  else{const grab=ht<.22?ease(ht/.22):ht<.5?1:1-ease((ht-.5)/.2);L.position.y-=grab*.13;L.position.z+=grab*.05;L.position.x+=grab*.03;L.rotation.x-=grab*.35;const swap=ht>.34&&ht<.66?Math.sin((ht-.34)/.32*Math.PI):0;L.position.y-=swap*.07;const rack=ht>.74&&ht<.94?Math.sin((ht-.74)/.2*Math.PI):0;if(rack){R.position.z+=rack*.075;R.position.y+=rack*.006;R.rotation.x-=rack*.28}}}}
-const kk=kickFor(cfg),kd=Math.exp(-dt*kk.recover);vmKick.up*=kd;vmKick.back*=kd;vmKick.side*=kd;rx+=THREE.MathUtils.degToRad(vmKick.up);z+=vmKick.back*.9;x+=vmKick.side*.008;rz+=vmKick.side*.55;
+const kk=kickFor(cfg),kd=Math.exp(-dt*kk.recover);vmKick.up*=kd;vmKick.back*=kd;vmKick.side*=kd;rx+=THREE.MathUtils.degToRad(vmKick.up);z+=vmKick.back*.9;/* no lateral sway on recoil */
 if(player?.pendingShot){const hp=THREE.MathUtils.clamp(1-(player.pendingShot-elapsed)/.32,0,1),w=Math.sin(hp*Math.PI);rx-=THREE.MathUtils.degToRad(6)*w;rz-=THREE.MathUtils.degToRad(11)*w;y-=.012*w}
 /* Arms placement is done once in attachRealArms(). The rig is a plain child of
    the viewmodel group, so it inherits the gun's animation with no extra maths.
@@ -2171,11 +2172,12 @@ animateRealArms(dt,cfg);
 if(weaponDecor?.guns&&actionType!=='draw'){
   for(const g of weaponDecor.guns){
     const gk=g.kick||0;
-    /* muzzle climbs up and the gun is pushed back toward the player */
-    g.mount.rotation.x=g.base+gk*THREE.MathUtils.degToRad(26);
-    g.mount.position.z=g.baseZ+gk*.085;
-    g.mount.position.y=(g.baseY||0)+gk*.035;
-    g.mount.rotation.z=(g.baseRZ||0)+gk*THREE.MathUtils.degToRad(9);
+    /* kick: up + toward the player + a ~20 deg tilt, then back. NO side sway. */
+    g.mount.rotation.x=g.base+gk*THREE.MathUtils.degToRad(20);
+    g.mount.position.z=g.baseZ+gk*.075;
+    g.mount.position.y=(g.baseY||0)+gk*.03;
+    g.mount.position.x=(g.baseX||0);
+    g.mount.rotation.z=(g.baseRZ||0);
     g.kick=Math.max(0,gk-dt*6.5);
   }
 }

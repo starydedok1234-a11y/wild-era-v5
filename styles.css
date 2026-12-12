@@ -907,3 +907,11 @@ body.touch-mode #touch-controls{display:block}
 #menu .weapon-choice b,#menu .weapon-choice span,#menu .skin-card span{color:#e6efdc!important}
 #menu .weapon-choice small,#menu .skin-card small{color:#8fa387!important}
 #menu .arsenal-slot{border-style:dashed!important;border-color:#3d4a3c!important}
+
+/* label + control on one row, no more overlapping text */
+#menu label{display:flex!important;align-items:center;gap:8px;flex-wrap:wrap;
+  margin:0 0 8px!important;text-transform:none!important;letter-spacing:.06em!important;
+  font:600 11px/1.4 Inter,Arial,sans-serif!important;color:#9fb094!important}
+#menu label select,#menu label input{margin:0!important}
+#menu .tab-content{padding-top:6px}
+#menu #tab-play .section-label{color:#c6f06b!important;margin:0 0 12px!important}
